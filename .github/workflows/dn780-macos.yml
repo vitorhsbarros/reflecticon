@@ -1,4 +1,4 @@
-# The DN780 plugin alone for macOS: AU, VST3 and the standalone app, universal
+# VT Reverb DN780 (the DN780 plugin) alone for macOS: AU, VST3 and the standalone app, universal
 # (Apple silicon and Intel), ad-hoc signed, validated with auval. A trimmed copy
 # of plugin.yml's macOS job for a quick build. Runs on a push to dn780-macos or
 # by hand. The archive is kept as a workflow artifact; it holds no ROM bytes
@@ -15,7 +15,7 @@ permissions:
 
 env:
   JUCE_VERSION: "8.0.14"
-  PRODUCT: ReflecticonDN780
+  PRODUCT: VTReverbDN780
 
 jobs:
   macos:
@@ -49,7 +49,7 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R "build/dn780/dn780_artefacts/Release/AU/$PRODUCT.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aufx Dn78 Rflx
+          auval -v aufx VtDn VtAu
 
       - name: Package
         run: |
@@ -67,5 +67,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ReflecticonDN780-macOS
+          name: VTReverbDN780-macOS
           path: package/*.zip*

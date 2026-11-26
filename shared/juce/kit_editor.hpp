@@ -12,6 +12,42 @@
 
 namespace kit {
 
+// A button on the top rail (LOAD FIRMWARE, PROGRAMS): dark, outlined, bold italic capitals.
+class RailButton : public juce::Button {
+public:
+    explicit RailButton(const juce::String& text, bool fold = false) : juce::Button(text), fold_(fold) {}
+    void setOpen(bool open) { open_ = open, repaint(); }
+    void paintButton(juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool fold_ = false, open_ = false;
+};
+
+// The fold-out program list: every factory program in numbered columns; a click loads it.
+class ProgramGrid : public juce::Component {
+public:
+    std::function<void(int)> onChoose;
+    void setPrograms(std::vector<juce::String> names) { names_ = std::move(names), repaint(); }
+    void setCurrent(int i) {
+        if (i != current_) current_ = i, repaint();
+    }
+    int rowsFor(int width) const;
+    static constexpr int kHead = 28, kRow = 24, kColW = 190;
+    void paint(juce::Graphics&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
+    void mouseUp(const juce::MouseEvent&) override;
+
+private:
+    int indexAt(juce::Point<int>) const;
+    void setHover(int i) {
+        if (i != hover_) hover_ = i, repaint();
+    }
+    juce::Rectangle<int> cell(int i) const;
+    std::vector<juce::String> names_;
+    int current_ = -1, hover_ = -1;
+};
+
 class Editor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer {
 public:
     explicit Editor(Processor& p);
@@ -59,6 +95,11 @@ private:
     juce::ComboBox presets_;
     juce::TextButton romsButton_{"Choose ROMs..."};
     juce::TextButton modeButton_;
+    RailButton firmwareButton_{"LOAD FIRMWARE"}, programsButton_{"PROGRAMS", true};
+    juce::Label firmwareInfo_;
+    ProgramGrid programs_;
+    void setProgramsShown(bool);
+    int programsHeight() const;
     std::unique_ptr<PanelView> panelView_;
     juce::TooltipWindow tooltips_{this, 600};
     std::vector<std::unique_ptr<Row>> rows_;

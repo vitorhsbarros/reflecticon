@@ -5,6 +5,7 @@
 // apart, with audio running, then lets 1.5 s pass and adopts what the panel set. `wait=3` plays 3 s more first; `bpm=120` plays as
 // a host at that tempo (for the Sync menus, e.g. delayASync=6). `preset=3` applies the machine's third preset
 // (1-based, after the other settings) and lists them all.
+#include "kit_panel.hpp"
 #include "kit_processor.hpp"
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -24,7 +25,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<kit::Processor> proc(dynamic_cast<kit::Processor*>(createPluginFilter()));
     proc->setPlayConfigDetails(2, 2, 48000, 512);
     proc->prepareToPlay(48000, 512);
-    juce::StringArray presses;
+    juce::StringArray presses, types;
     FixedTempo tempo;
     double wait = 0;   // `wait=3`: seconds more of audio before the snapshot
     int preset = 0;    // `preset=3`: 1-based
@@ -45,6 +46,10 @@ int main(int argc, char** argv) {
         }
         if (a.startsWith("bpm=")) {
             tempo.bpm = a.fromFirstOccurrenceOf("=", false, false).getDoubleValue();
+            continue;
+        }
+        if (a.startsWith("type=")) {   // type=FIELD:VALUE (hardware mode): a readout typed into, as with Return
+            types.add(a.fromFirstOccurrenceOf("=", false, false));
             continue;
         }
         if (a.startsWith("press=")) {
@@ -68,7 +73,7 @@ int main(int argc, char** argv) {
     if (preset > 0) {
         auto ps = proc->host().presets();
         for (size_t i = 0; i < ps.size(); i++) std::printf("  preset %zu: %s%s\n", i + 1, ps[i].name.c_str(), int(i) + 1 == preset ? "  <-" : "");
-        if (preset <= int(ps.size())) proc->applyPreset(ps[size_t(preset - 1)]);
+        if (preset <= int(ps.size())) proc->applyPreset(ps[size_t(preset - 1)]), proc->programIndex = preset - 1;
         proc->updateSynced();
         proc->host().sync();
         run(0.5);
@@ -101,6 +106,27 @@ int main(int argc, char** argv) {
     proc->host().refresh_readouts();
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc->createEditor());
     ed->setVisible(true);
+    for (auto& t : types) {
+        kit::PanelView* pv = nullptr;
+        for (auto* c : ed->getChildren())
+            if (auto* v = dynamic_cast<kit::PanelView*>(c)) pv = v;
+        if (!pv) break;
+        const int f = t.upToFirstOccurrenceOf(":", false, false).getIntValue();
+        const auto value = t.fromFirstOccurrenceOf(":", false, false);
+        const double was = pv->fieldValue(f);
+        pv->type(f, value);
+        int ticks = 0;
+        for (; pv->typing() && ticks < 30 * 25; ticks++) {
+            run(1.0 / 30.0);
+            juce::Thread::sleep(33);   // the panel's machines run on the wall clock, as the editor's timer does
+            proc->host().refresh_panel();
+            pv->refresh();
+        }
+        run(0.3);
+        proc->host().refresh_panel();
+        pv->refresh();
+        std::printf("  typed field %d = %s: %g -> %g (%.1f s)\n", f, value.toRawUTF8(), was, pv->fieldValue(f), ticks / 30.0);
+    }
     if (const char* sc = std::getenv("KIT_SHOT_SCALE"))   // the window resized by the user
         ed->setSize(int(ed->getWidth() * std::atof(sc)), int(ed->getHeight() * std::atof(sc)));
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 2.0f);

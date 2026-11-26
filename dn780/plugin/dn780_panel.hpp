@@ -39,8 +39,8 @@ inline kit::PanelLayout dn780_layout() {
     kit::PanelLayout L;
     L.width = 483.0f;
     L.height = 88.9f;
-    L.face = 0xffcfcfcb;   // brushed aluminium
-    L.ink = 0xff161616;
+    L.face = 0xff3c3f42;   // VT Reverb charcoal (as VT Reverb Stargate / Quadra)
+    L.ink = 0xffe9e6dc;    // cream legends
     L.leds = NumDnLeds;
     L.digits = 16;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -130,7 +130,8 @@ inline kit::PanelLayout dn780_layout() {
     hole(7.9f, 6.1f, 0), hole(475.1f, 6.1f, 0), hole(7.9f, 82.4f, 0), hole(475.1f, 82.4f, 0);
     hole(31.5f, 11.9f, 1), hole(451.1f, 12.3f, 1), hole(31.3f, 76.4f, 1), hole(451.3f, 76.1f, 1), hole(229.7f, 76.4f, 1);
 
-    // the model legend (the maker's name and logo to its left are left off)
+    // the wordmark where the maker's name and logo sit on the unit, then the model legend
+    text(52.0f, 8.0f, "VIKTOR TEKNIK", 4.2f, E::Left);
     text(231.8f, 8.0f, "DN 780   DIGITAL REVERBERATOR / PROCESSOR", 2.6f);
 
     // printed frames: the outer one, AUDIO, the display and keys, MEMORY; all four corners ~4.1 mm in
@@ -168,7 +169,7 @@ inline kit::PanelLayout dn780_layout() {
         E k;   // the input level: a silver cap on a black skirt
         k.kind = E::Pot;
         const float d = 13.7f;
-        k.x = 82.1f - d / 2, k.y = 31.4f - d / 2, k.w = k.h = d, k.param = "inputLevel", k.colour = 0xffc8c8c4,
+        k.x = 82.1f - d / 2, k.y = 31.4f - d / 2, k.w = k.h = d, k.param = "inputLevel", k.colour = 0xff2167c4,   // VT blue cap
         k.style = E::Dial300, k.text = " ";
         add(k);
     }
@@ -254,7 +255,7 @@ inline kit::PanelLayout dn780_layout() {
     window(436.7f, 58.4f, 451.6f, 64.4f, 0xffd82a20);
 
     // the software card
-    const uint32_t card = 0xff3a342c;
+    const uint32_t card = 0xffb9b5aa;
     // two printed lines in the same ink: the outer one round ~6 mm corners, the inner ~1.9 mm inside it
     // (~4 mm corners), both measured on the full-panel photo
     constexpr float kCardGap = 1.9f;   // the same on all four sides, concentric corners
@@ -274,7 +275,29 @@ inline kit::PanelLayout dn780_layout() {
     text(456.1f, 67.3f, "(2) \xe2\x80\x94 Press 0,0 For", 1.5f, E::Left, card);
     text(462.6f, 69.4f, "Mem. No.", 1.5f, E::Left, card);
 
-    L.notes = "The keys go to the unit's own firmware (keyboard chip and interrupt, as on the unit): select a "
+    // the readouts take a typed value: the parameter key, then DOWN / UP until the display shows it;
+    // the memory number is typed on the keypad
+    auto field = [&](const char* name, std::initializer_list<float> cxs, std::initializer_list<int> ids, int sel) {
+        kit::PanelField f;
+        f.x = *cxs.begin() - 4.9f, f.w = *(cxs.end() - 1) + 4.9f - f.x, f.y = dig_y - 6.6f, f.h = 13.2f;
+        f.digits = ids, f.select = sel, f.up = KeyUp, f.down = KeyDown, f.name = name;
+        L.fields.push_back(f);
+    };
+    field("predelay (ms)", {125.6f, 135.6f, 145.3f}, {13, 14, 15}, KeyPredelay);
+    field("pattern", {166.1f}, {12}, KeyPattern);
+    field("level", {186.9f}, {0}, KeyLevel);
+    field("decay (s)", {208.2f, 217.9f}, {3, 1}, KeyDecay);
+    field("LF", {238.5f, 248.3f}, {2, 5}, KeyLF);
+    field("HF", {263.9f, 273.9f}, {6, 7}, KeyHF);
+    field("room size (m)", {294.6f, 304.4f}, {11, 8}, KeyRoom);
+    {
+        kit::PanelField f;
+        f.x = 334.8f - 4.9f, f.w = 344.6f + 4.9f - f.x, f.y = dig_y - 6.6f, f.h = 13.2f;
+        f.digits = {9, 10}, f.keypad = {Key0, Key1, Key2, Key3, Key4, Key5, Key6, Key7, Key8, Key9}, f.name = "memory";
+        L.fields.push_back(f);
+    }
+
+    L.notes = "Click a readout and type a value (Return sets it, Esc cancels). The keys go to the unit's own firmware (keyboard chip and interrupt, as on the unit): select a "
               "parameter and step it with DOWN / UP; type a memory number on the keypad; STO then a number "
               "stores. REV mutes the reverb while held. The meter, LEVEL and IN (input mute, held) are the "
               "plugin's own. Memories 34 and 35 (S.O.S., Infinite Room) are not supported. Computer keys: "

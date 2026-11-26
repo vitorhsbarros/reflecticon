@@ -1,12 +1,13 @@
-# The DN780 plugin. Hosts key saved sessions on the manufacturer and plugin codes: never change them
-# once released. Rflx is shared by every reflecticon plugin (the 224 first used it).
+# The DN780 plugin, as VT Reverb DN780. Hosts key saved sessions on the manufacturer and plugin
+# codes: never change them once released. VtAu is VT's manufacturer code (VT Reverb Quadra uses it);
+# VtDn keeps it apart from upstream reflecticon's DN780 (Rflx Dn78), so both can be installed.
 add_machine_plugin(dn780
-    PRODUCT_NAME "ReflecticonDN780"
-    PLUGIN_NAME "Reflecticon DN780"
-    COMPANY_NAME "joelanders"
-    BUNDLE_ID "net.joelanders.reflecticon.dn780"
-    MANUFACTURER_CODE Rflx
-    PLUGIN_CODE Dn78
+    PRODUCT_NAME "VTReverbDN780"
+    PLUGIN_NAME "VT Reverb DN780"
+    COMPANY_NAME "VT"
+    BUNDLE_ID "com.vt.reverbdn780"
+    MANUFACTURER_CODE VtAu
+    PLUGIN_CODE VtDn
     VST3_CATEGORIES Fx Reverb
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dn780_plugin.cpp

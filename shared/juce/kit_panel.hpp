@@ -30,6 +30,15 @@ public:
     bool keyStateChanged(bool isKeyDown) override;
     void focusLost(FocusChangeType) override;
     void visibilityChanged() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+
+    // Typing into a readout (PanelLayout::fields): the text box, then the keys pressed for it.
+    // Public for tools: type(field, "1.3") runs the keys as Return in the box does.
+    void type(int field, const juce::String& text);
+    bool typing() const { return run_.field >= 0; }
+    // The number a field shows now (NaN when blank or not a number).
+    double fieldValue(int field) const;
 
     // ---- for the child controls ----
     void press(int keyId, bool down);
@@ -45,6 +54,21 @@ private:
     void paintAlpha(juce::Graphics&, const PanelElement&);
     void paintLed(juce::Graphics&, const PanelElement&, uint8_t level);
     void paintDial(juce::Graphics&, const PanelElement&);
+
+    int fieldAt(juce::Point<float> px) const;
+    void openTyper(int field);
+    void stepTyping();   // one tick (from refresh)
+
+    struct Run {
+        int field = -1;
+        double target = 0;
+        std::vector<int> keys;   // keypad: the keys still to press
+        int phase = 0;           // 0 select down, 1 select up, 3 tap down, 4 tap up, 5 wait for the change; 10/11 keypad
+        int wait = 0, taps = 0, ticks = 0, since = 0, dir = 0, key = -1;
+        double before = 0, prev = 0;
+        bool finishing = false;
+    } run_;
+    std::unique_ptr<juce::TextEditor> typer_;
 
     Processor& proc_;
     const PanelLayout& layout_;

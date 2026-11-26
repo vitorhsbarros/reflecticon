@@ -21,10 +21,32 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc_(p) {
     lf.setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3c4045));
     lf.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2a2d31));
 
-    title_.setText(info.name, juce::dontSendNotification);
-    title_.setFont(juce::FontOptions(22.0f, juce::Font::bold));
-    title_.setColour(juce::Label::textColourId, kText);
+    title_.setText(juce::String(info.name).toUpperCase(), juce::dontSendNotification);
+    title_.setFont(juce::FontOptions(15.0f));
+    title_.setColour(juce::Label::textColourId, kDim);
+    title_.setJustificationType(juce::Justification::centredRight);
     addAndMakeVisible(title_);
+
+    // the rail: LOAD FIRMWARE, the PROGRAMS fold, what is loaded
+    firmwareButton_.setTooltip("Choose the firmware (ROM) files or their folder, or drop them on the window");
+    firmwareButton_.onClick = [this] { chooseRoms(); };
+    addAndMakeVisible(firmwareButton_);
+    programsButton_.setTooltip("Show or hide the program list");
+    programsButton_.onClick = [this] { setProgramsShown(!proc_.programsShown); };
+    addAndMakeVisible(programsButton_);
+    firmwareInfo_.setColour(juce::Label::textColourId, juce::Colour(0xffb9bcc0));
+    firmwareInfo_.setFont(juce::FontOptions(14.0f));
+    addAndMakeVisible(firmwareInfo_);
+    programs_.onChoose = [this](int i) {
+        if (i < 0 || i >= int(presetList_.size())) return;
+        proc_.programIndex = i;
+        programs_.setCurrent(i);
+        proc_.applyPreset(presetList_[size_t(i)]);
+    };
+    programs_.setCurrent(proc_.programIndex);
+    addChildComponent(programs_);
+    programsButton_.setOpen(proc_.programsShown);
+    programs_.setVisible(proc_.programsShown);
 
 
     for (auto& g : info.groups) groups_.push_back(juce::String(g));
@@ -174,11 +196,11 @@ void Editor::layoutSize() {
         const auto& L = proc_.info().panel;
         const int w = int(std::lround(L.width * kPanelPxPerMm)), h = int(std::lround(L.height * kPanelPxPerMm));
         nativeW_ = w + 2 * kPad;
-        nativeH_ = kPad + 30 + 8 + h + 12 + 28 + 8 + 20 + kPad;
+        nativeH_ = kPad + 34 + programsHeight() + 8 + h + 12 + 28 + 8 + 20 + kPad;
     } else {
         const int g = int(groups_.size());
         nativeW_ = g ? 2 * kPad + columns() * kBoxW + (columns() - 1) * kGap : kW;
-        nativeH_ = kPad + 30 + 12 + easyHeight() + 12 + 28 + 8 + 20 + kPad;
+        nativeH_ = kPad + 34 + programsHeight() + 12 + easyHeight() + 12 + 28 + 8 + 20 + kPad;
     }
     const float scale = std::clamp(proc_.editorScale, 0.5f, 3.0f);
     setResizeLimits(nativeW_ / 2, nativeH_ / 2, nativeW_ * 3, nativeH_ * 3);
@@ -242,20 +264,27 @@ void Editor::resized() {
 
 void Editor::layoutNative() {
     auto b = juce::Rectangle<int>(nativeW_, nativeH_).reduced(kPad);
-    auto top = b.removeFromTop(30);
-    if (panelView_) modeButton_.setBounds(top.removeFromRight(140).reduced(0, 2));
-    title_.setBounds(top);
+    auto top = b.removeFromTop(34);
+    firmwareButton_.setBounds(top.removeFromLeft(178));
+    top.removeFromLeft(10);
+    programsButton_.setBounds(top.removeFromLeft(178));
+    top.removeFromLeft(16);
+    if (panelView_) modeButton_.setBounds(top.removeFromRight(140).reduced(0, 3));
+    top.removeFromRight(12);
+    title_.setBounds(top.removeFromRight(220));
+    firmwareInfo_.setBounds(top);
+    presets_.setVisible(false);     // the program list and LOAD FIRMWARE take its place
+    romsButton_.setVisible(false);
+    if (proc_.programsShown) {
+        b.removeFromTop(10);
+        programs_.setBounds(b.removeFromTop(programsHeight() - 10));
+    }
     if (proc_.hardwareMode() && panelView_) {
         b.removeFromTop(8);
         const auto& L = proc_.info().panel;
         panelView_->setBounds(b.removeFromTop(int(std::lround(L.height * kPanelPxPerMm))).withWidth(int(std::lround(L.width * kPanelPxPerMm))));
         b.removeFromTop(12);
         auto bar = b.removeFromTop(28);
-        if (romsShown_) {
-            romsButton_.setBounds(bar.removeFromRight(140));
-            bar.removeFromRight(8);
-        }
-        presets_.setBounds(bar.removeFromRight(320));
         if (auto* m = mixRow()) {   // the kit's wet/dry, under the panel's left end
             m->name.setBounds(bar.removeFromLeft(48));
             m->control()->setBounds(bar.removeFromLeft(280));
@@ -317,12 +346,7 @@ void Editor::layoutNative() {
         }
     }
     b.removeFromTop(12);
-    auto bar = b.removeFromTop(28);
-    if (romsShown_) {
-        romsButton_.setBounds(bar.removeFromRight(140));
-        bar.removeFromRight(8);
-    }
-    presets_.setBounds(bar);
+    b.removeFromTop(28);
     b.removeFromTop(8);
     status_.setBounds(b.removeFromTop(20));
 }
@@ -356,14 +380,118 @@ void Editor::timerCallback() {
     juce::String st = proc_.statusOk() ? juce::String() : proc_.status();
     if (!r.status.empty()) st += (st.isEmpty() ? "" : "  |  ") + juce::String(r.status);
     status_.setText(st, juce::dontSendNotification);
-    romsButton_.setTooltip(proc_.statusOk() ? "In use: " + proc_.status() : juce::String("Choose the ROM files or their folder, or drop them on the window"));
+    {   // "firmware EPROM: v2.20" reads "FIRMWARE   v2.20" (one ROM); a set is shown as the kit names it
+        const auto st = proc_.status();
+        const bool one = st.indexOfChar(':') >= 0 && st.indexOfChar(':') == st.lastIndexOfChar(':');
+        firmwareInfo_.setText(!proc_.statusOk() ? juce::String("NO FIRMWARE: press LOAD FIRMWARE")
+                                                : "FIRMWARE   " + (one ? st.fromFirstOccurrenceOf(":", false, false).trim() : st),
+                              juce::dontSendNotification);
+    }
     if (have && presets_.getNumItems() == 0) refreshPresets();
-    // Once a full ROM set runs, the button goes: choosing other ROMs is the presets menu's last item
-    // (or a drop on the window).
-    if (romsShown_ != !proc_.statusOk()) {
-        romsShown_ = !proc_.statusOk();
-        romsButton_.setVisible(romsShown_);
-        resized();
+}
+
+void Editor::setProgramsShown(bool on) {
+    proc_.programsShown = on;
+    programsButton_.setOpen(on);
+    programs_.setVisible(on);
+    layoutSize();
+}
+
+int Editor::programsHeight() const {
+    if (!proc_.programsShown) return 0;
+    const int w = nativeW_ > 0 ? nativeW_ - 2 * kPad : 1100;
+    return 10 + ProgramGrid::kHead + programs_.rowsFor(w) * ProgramGrid::kRow + 8;
+}
+
+// ---- the rail button and the program list ----
+
+void RailButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
+    auto r = getLocalBounds().toFloat().reduced(1.0f);
+    g.setColour(juce::Colour(down ? 0xff15171a : highlighted ? 0xff2b2e33 : 0xff202327));
+    g.fillRoundedRectangle(r, 5.0f);
+    g.setColour(juce::Colour(0xff3c4046));
+    g.drawRoundedRectangle(r, 5.0f, 1.5f);
+    g.setColour(juce::Colour(0xffdcdcd8));
+    auto f = juce::Font(juce::FontOptions(16.0f, juce::Font::bold | juce::Font::italic));
+    g.setFont(f);
+    auto t = r.reduced(10.0f, 0.0f);
+    if (fold_) {
+        auto a = t.removeFromRight(14.0f).withSizeKeepingCentre(12.0f, 8.0f);
+        juce::Path p;
+        if (open_) p.addTriangle(a.getX(), a.getY(), a.getRight(), a.getY(), a.getCentreX(), a.getBottom());
+        else p.addTriangle(a.getX(), a.getBottom(), a.getRight(), a.getBottom(), a.getCentreX(), a.getY());
+        g.setColour(juce::Colour(0xff4aa3e0));
+        g.fillPath(p);
+        g.setColour(juce::Colour(0xffdcdcd8));
+    }
+    g.drawText(getButtonText(), t, juce::Justification::centred);
+}
+
+int ProgramGrid::rowsFor(int width) const {
+    const int cols = std::max(1, width / kColW);
+    return std::max(1, (int(names_.size()) + cols - 1) / cols);
+}
+
+juce::Rectangle<int> ProgramGrid::cell(int i) const {
+    const int rows = rowsFor(getWidth()), cols = std::max(1, getWidth() / kColW);
+    const int colW = getWidth() / cols;
+    return {(i / rows) * colW, kHead + (i % rows) * kRow, colW, kRow};
+}
+
+int ProgramGrid::indexAt(juce::Point<int> p) const {
+    for (int i = 0; i < int(names_.size()); i++)
+        if (cell(i).reduced(2, 1).contains(p)) return i;
+    return -1;
+}
+
+void ProgramGrid::mouseMove(const juce::MouseEvent& e) { setHover(indexAt(e.getPosition())); }
+
+void ProgramGrid::mouseUp(const juce::MouseEvent& e) {
+    const int i = indexAt(e.getPosition());
+    if (i >= 0 && onChoose) onChoose(i);
+}
+
+void ProgramGrid::paint(juce::Graphics& g) {
+    const juce::Colour blue(0xff4aa3e0);
+    g.setColour(blue);
+    g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+    g.drawText("PROGRAMS", 0, 0, 110, kHead - 6, juce::Justification::centredLeft);
+    g.fillRect(118, (kHead - 6) / 2, getWidth() - 118, 2);
+    const auto body = juce::Rectangle<int>(0, kHead, getWidth(), getHeight() - kHead);
+    g.setColour(juce::Colour(0xff17191c));
+    g.fillRect(body);
+    g.setColour(juce::Colour(0xff3a3e43));
+    g.drawRect(body, 1);
+    if (names_.empty()) {
+        g.setColour(juce::Colour(0xff7a7d82));
+        g.setFont(juce::FontOptions(14.0f));
+        g.drawText("Load the firmware to list its programs", body, juce::Justification::centred);
+        return;
+    }
+    const int rows = rowsFor(getWidth()), cols = std::max(1, getWidth() / kColW);
+    for (int c = 1; c < cols; c++) g.fillRect(c * (getWidth() / cols), kHead, 1, rows * kRow);
+    for (int i = 0; i < int(names_.size()); i++) {
+        auto r = cell(i).reduced(3, 2);
+        if (i == current_) {
+            g.setColour(blue);
+            g.fillRect(r);
+        } else if (i == hover_) {
+            g.setColour(juce::Colour(0xff2b2f34));
+            g.fillRect(r);
+        }
+        // "01 Hall 1": the number in blue, the name in white (the factory names lead with it)
+        juce::String num, name = names_[size_t(i)];
+        if (name.length() > 2 && juce::CharacterFunctions::isDigit(name[0]) && name.containsChar(' ')) {
+            num = name.upToFirstOccurrenceOf(" ", false, false);
+            name = name.fromFirstOccurrenceOf(" ", false, false);
+        } else {
+            num = juce::String(i + 1).paddedLeft('0', 2);
+        }
+        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+        g.setColour(i == current_ ? juce::Colour(0xff0d1a26) : blue);
+        g.drawText(num, r.withWidth(34).withTrimmedLeft(6), juce::Justification::centredLeft);
+        g.setColour(i == current_ ? juce::Colour(0xff0d1a26) : juce::Colour(0xffeeeeea));
+        g.drawText(name.toUpperCase(), r.withTrimmedLeft(40), juce::Justification::centredLeft, true);
     }
 }
 
@@ -377,6 +505,10 @@ void Editor::refreshPresets() {
     for (size_t i = 0; i < presetList_.size(); i++) presets_.addItem(presetList_[i].name, int(i) + 1);
     if (!presetList_.empty()) presets_.addSeparator();
     presets_.addItem("Choose other ROMs...", kChooseRomsItem);
+    std::vector<juce::String> names;
+    for (auto& p : presetList_) names.push_back(juce::String(p.name));
+    programs_.setPrograms(std::move(names));
+    layoutSize();   // the list's height follows its length
 }
 
 void Editor::chooseRoms() {
@@ -391,6 +523,9 @@ void Editor::chooseRoms() {
                                   proc_.loadRoms(paths);
                                   presetList_.clear();
                                   presets_.clear(juce::dontSendNotification);
+                                  programs_.setPrograms({});
+                                  proc_.programIndex = -1;
+                                  programs_.setCurrent(-1);
                               }
                           });
 }
@@ -399,6 +534,9 @@ void Editor::filesDropped(const juce::StringArray& files, int, int) {
     proc_.loadRoms(files);
     presetList_.clear();
     presets_.clear(juce::dontSendNotification);
+    programs_.setPrograms({});
+    proc_.programIndex = -1;
+    programs_.setCurrent(-1);
 }
 
 }  // namespace kit

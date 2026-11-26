@@ -326,6 +326,8 @@ void Processor::getStateInformation(juce::MemoryBlock& destData) {
     juce::ValueTree t(juce::Identifier(type_.info.state_tag));
     t.setProperty("version", 1, nullptr);
     t.setProperty("editorScale", editorScale, nullptr);
+    t.setProperty("programsShown", programsShown, nullptr);
+    t.setProperty("programIndex", programIndex, nullptr);
     if (bpm_.load() > 0) t.setProperty("bpm", bpm_.load(), nullptr);   // synced times are right at load
     t.setProperty("roms", romPaths_.joinIntoString("\n"), nullptr);
     if (hasPanel()) {
@@ -347,6 +349,8 @@ void Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (auto p = t.getChildWithName(params.state.getType()); p.isValid()) params.replaceState(p);
     if (t.hasProperty("bpm") && bpm_.load() <= 0) bpm_.store(double(t.getProperty("bpm")));
     if (t.hasProperty("editorScale")) editorScale = std::clamp(float(t.getProperty("editorScale")), 0.5f, 3.0f);
+    if (t.hasProperty("programsShown")) programsShown = bool(t.getProperty("programsShown"));
+    if (t.hasProperty("programIndex")) programIndex = int(t.getProperty("programIndex"));
     if (hasPanel()) {
         hardware_ = t.getProperty("editor").toString() == "hardware";
         if (auto in = t.getChildWithName("panelInputs"); in.isValid())

@@ -70,6 +70,20 @@ struct PanelInput {
     float min = 0, max = 1, def = 0;
 };
 
+// A display readout the user can click and type a value into (kit::PanelView). `digits` are the
+// PanelState digit indices left to right (a '.' where a digit's dp is lit); the value shown is
+// read back as a number. With `keypad` (the key ids for 0-9) the typed digits are pressed in turn;
+// otherwise `select` is pressed, then `up` / `down` until the display shows the value (or the
+// nearest one it can, or its limit). x/y/w/h: the click area (mm).
+struct PanelField {
+    float x = 0, y = 0, w = 0, h = 0;
+    std::vector<int> digits;
+    int select = -1, up = -1, down = -1;
+    std::vector<int> keypad;   // empty, or 10 key ids for 0..9
+    int keypad_digits = 2;     // how many digits to type (zero padded)
+    std::string name;          // for the tooltip
+};
+
 struct PanelLayout {
     float width = 0, height = 0;   // mm
     uint32_t face = 0xff141414;    // panel colour
@@ -77,6 +91,7 @@ struct PanelLayout {
     int legend_weight = 500;       // the printed legends' font weight (CSS: 500 medium, 700 bold); key caps stay medium
     std::vector<PanelElement> elements;
     std::vector<PanelInput> inputs;
+    std::vector<PanelField> fields;   // typeable readouts
     int leds = 0, digits = 0, alpha = 0;   // sizes of the PanelState vectors
     std::string notes;             // what the drawing does not show or drive (for the editor's tooltip)
     bool empty() const { return elements.empty(); }

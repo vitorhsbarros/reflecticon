@@ -361,9 +361,9 @@ std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string& s
 
 kit::Info make_info() {
     kit::Info i;
-    i.name = "Reflecticon DN780";
+    i.name = "VT Reverb DN780";
     i.state_tag = "DN780KIT";
-    i.settings_name = "ReflecticonDN780";
+    i.settings_name = "VTReverbDN780";
     i.rom_env = "DN780_ROMPATH";
     i.inputs = 1;                 // the unit sums its inputs to mono
     i.tail_seconds = 20;

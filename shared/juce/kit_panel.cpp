@@ -1,5 +1,6 @@
 #include "kit_panel.hpp"
 #include <cmath>
+#include <cstdlib>
 
 namespace kit {
 
@@ -354,11 +355,173 @@ uint8_t PanelView::ledLevel(int ledId) const {
 }
 
 void PanelView::refresh() {
+    if (run_.field >= 0) stepTyping();
     PanelState s = proc_.host().panel();
     const bool same = s.valid == state_.valid && s.digits == state_.digits && s.leds == state_.leds && s.alpha == state_.alpha &&
                       s.held == state_.held;
     state_ = std::move(s);
     if (!same) repaint();
+}
+
+// ---- typed values ----
+
+namespace {
+// a kit-order segment byte (bit 0 a .. bit 6 g) as a character, 0 if none
+char segChar(uint8_t s, bool sign) {
+    s &= 0x7F;
+    if (sign) return s == 0x40 ? '-' : s == 0x42 ? '+' : s == 0 ? ' ' : 0;
+    switch (s) {
+    case 0x3F: return '0';
+    case 0x06: case 0x30: return '1';
+    case 0x5B: return '2';
+    case 0x4F: return '3';
+    case 0x66: return '4';
+    case 0x6D: return '5';
+    case 0x7D: case 0x7C: return '6';
+    case 0x07: case 0x27: return '7';
+    case 0x7F: return '8';
+    case 0x6F: case 0x67: return '9';
+    case 0x40: return '-';
+    case 0x00: return ' ';
+    }
+    return 0;
+}
+}  // namespace
+
+double PanelView::fieldValue(int f) const {
+    if (f < 0 || f >= int(layout_.fields.size()) || !state_.valid) return std::nan("");
+    std::string t;
+    for (int id : layout_.fields[size_t(f)].digits) {
+        if (id < 0 || id >= int(state_.digits.size())) return std::nan("");
+        bool sign = false;
+        for (auto& e : layout_.elements)
+            if (e.kind == E::Digit && e.id == id) sign = e.style == E::Sign;
+        const uint8_t sg = state_.digits[size_t(id)];
+        const char c = segChar(sg, sign);
+        if (!c) return std::nan("");
+        if (c != ' ' && c != '+') t += c;
+        if (sg & 0x80) t += '.';
+    }
+    if (t.empty() || t == "-" || t == ".") return std::nan("");
+    char* end = nullptr;
+    const double v = std::strtod(t.c_str(), &end);
+    return end && *end == 0 ? v : std::nan("");
+}
+
+int PanelView::fieldAt(juce::Point<float> p) const {
+    for (size_t i = 0; i < layout_.fields.size(); i++) {
+        const auto& f = layout_.fields[i];
+        if (mm(f.x, f.y, f.w, f.h).contains(p)) return int(i);
+    }
+    return -1;
+}
+
+void PanelView::mouseMove(const juce::MouseEvent& e) {
+    const int f = fieldAt(e.position);
+    setMouseCursor(f >= 0 ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
+    setTooltip(f >= 0 ? "Click and type the " + juce::String(layout_.fields[size_t(f)].name) + ", then Return"
+                      : juce::String::fromUTF8(layout_.notes.c_str()));
+}
+
+void PanelView::mouseDown(const juce::MouseEvent& e) {
+    const int f = fieldAt(e.position);
+    if (f >= 0) openTyper(f);
+    else if (typer_) typer_.reset();
+}
+
+void PanelView::openTyper(int f) {
+    const auto& fd = layout_.fields[size_t(f)];
+    typer_ = std::make_unique<juce::TextEditor>();
+    auto r = mm(fd.x, fd.y, fd.w, fd.h).getSmallestIntegerContainer();
+    typer_->setBounds(r);
+    typer_->setJustification(juce::Justification::centred);
+    typer_->setFont(juce::FontOptions(r.getHeight() * 0.6f, juce::Font::bold));
+    typer_->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xf0101214));
+    typer_->setColour(juce::TextEditor::textColourId, juce::Colour(0xffa8e83a));
+    typer_->setColour(juce::TextEditor::outlineColourId, juce::Colour(0xff4aa3e0));
+    typer_->setColour(juce::TextEditor::focusedOutlineColourId, juce::Colour(0xff4aa3e0));
+    typer_->setInputRestrictions(6, "0123456789.-+");
+    const double v = fieldValue(f);
+    if (!std::isnan(v)) typer_->setText(juce::String(v), false);
+    typer_->selectAll();
+    typer_->onReturnKey = [this, f] {
+        const auto t = typer_->getText();
+        juce::MessageManager::callAsync([this, f, t] { type(f, t); typer_.reset(); grabKeyboardFocus(); });
+    };
+    typer_->onEscapeKey = [this] { juce::MessageManager::callAsync([this] { typer_.reset(); grabKeyboardFocus(); }); };
+    typer_->onFocusLost = [this] { juce::MessageManager::callAsync([this] { typer_.reset(); }); };
+    addAndMakeVisible(*typer_);
+    typer_->grabKeyboardFocus();
+}
+
+void PanelView::type(int f, const juce::String& text) {
+    if (f < 0 || f >= int(layout_.fields.size()) || text.trim().isEmpty()) return;
+    if (run_.key >= 0) press(run_.key, false);
+    run_ = Run();
+    const auto& fd = layout_.fields[size_t(f)];
+    run_.field = f;
+    if (!fd.keypad.empty()) {
+        auto digits = text.retainCharacters("0123456789");
+        if (digits.isEmpty()) return (void)(run_.field = -1);
+        digits = digits.paddedLeft('0', fd.keypad_digits).getLastCharacters(fd.keypad_digits);
+        for (auto c : digits) run_.keys.push_back(fd.keypad[size_t(c - '0')]);
+        run_.phase = 10;
+        return;
+    }
+    run_.target = text.getDoubleValue();
+    run_.phase = 0;
+}
+
+// The keys for a typed value, one step per refresh (~30 Hz): the parameter key, then a tap of UP or
+// DOWN at a time while the display moves towards the value (taps beat holding the key: the
+// firmware's auto-repeat is slower). It stops on the value, on the nearer of the two values either
+// side of it, at the limit (a tap that changes nothing) or after 20 s.
+void PanelView::stepTyping() {
+    auto& r = run_;
+    const auto& fd = layout_.fields[size_t(r.field)];
+    auto stop = [&] {
+        if (r.key >= 0) press(r.key, false);
+        r = Run();
+    };
+    if (++r.ticks > 600) return stop();
+    if (r.wait > 0) return (void)r.wait--;
+    if (r.phase == 10 || r.phase == 11) {   // the keypad: down, up, a gap
+        if (r.keys.empty()) return stop();
+        if (r.phase == 10) press(r.keys.front(), true), r.phase = 11, r.wait = 1;
+        else press(r.keys.front(), false), r.keys.erase(r.keys.begin()), r.phase = 10, r.wait = 3;
+        return;
+    }
+    constexpr double eps = 1e-6;
+    const double v = fieldValue(r.field);
+    switch (r.phase) {
+    case 0: press(fd.select, true), r.key = fd.select, r.phase = 1, r.wait = 1; return;
+    case 1: press(fd.select, false), r.key = -1, r.phase = 3, r.wait = 4; return;
+    case 3: {   // choose the next tap
+        if (std::isnan(v)) return stop();   // the program does not use it
+        if (std::abs(v - r.target) < eps) return stop();
+        const int dir = r.target > v ? 1 : -1;
+        if (r.dir != 0 && dir != r.dir) {   // passed it: end on the nearer of the two
+            if (!r.finishing && std::abs(r.prev - r.target) < std::abs(v - r.target) - eps) r.finishing = true;
+            else return stop();
+        }
+        r.dir = dir;
+        r.prev = r.before = v;
+        r.key = dir > 0 ? fd.up : fd.down;
+        press(r.key, true);
+        r.since = 0;
+                r.phase = 4, r.wait = 1;
+        return;
+    }
+    case 4: press(r.key, false), r.key = -1, r.taps++, r.phase = 5, r.since = 0; return;
+    case 5:   // wait for the display to move; nothing in ~0.4 s = the limit
+        if (!std::isnan(v) && std::abs(v - r.before) > eps) {
+            if (r.finishing) return stop();
+            r.phase = 3;
+            return;
+        }
+        if (++r.since > 12) return stop();
+        return;
+    }
 }
 
 void PanelView::focusLost(FocusChangeType) {

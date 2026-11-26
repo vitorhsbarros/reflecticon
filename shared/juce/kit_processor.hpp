@@ -53,6 +53,8 @@ public:
     bool hasPanel() const { return !type_.info.panel.empty(); }
     bool hardwareMode() const { return hasPanel() && hardware_; }
     float editorScale = 1.0f;   // the editor window's size against its native layout (saved)
+    bool programsShown = true;  // the editor's fold-out program list (saved)
+    int programIndex = -1;      // the program last chosen from it, 0-based, or -1 (saved)
     void setHardwareMode(bool on) { hardware_ = on; }
     // Take settings the panel put the machine in into the host parameters (PanelState::adopt).
     // Called by the timer; public for tools that run without a message loop.
