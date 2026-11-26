@@ -91,7 +91,7 @@ private:
     std::atomic<float>* mix_ = nullptr;
     float mixPrev_ = 1.0f;
     int maxBlock_ = 0;
-    bool hardware_ = false;
+    bool hardware_ = true;   // a machine with a panel opens on it
     uint32_t adoptedSerial_ = 0;
     struct Synced {   // a time the host tempo may set: what the machine gets instead of the control
         size_t index = 0;

@@ -39,8 +39,8 @@ inline kit::PanelLayout dn780_layout() {
     kit::PanelLayout L;
     L.width = 483.0f;
     L.height = 88.9f;
-    L.face = 0xff3c3f42;   // VT Reverb charcoal (as VT Reverb Stargate / Quadra)
-    L.ink = 0xffe9e6dc;    // cream legends
+    L.face = 0xffcfcfcb;   // brushed aluminium, as the unit
+    L.ink = 0xff161616;
     L.leds = NumDnLeds;
     L.digits = 16;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -133,6 +133,7 @@ inline kit::PanelLayout dn780_layout() {
     // the wordmark where the maker's name and logo sit on the unit, then the model legend
     text(52.0f, 8.0f, "VIKTOR TEKNIK", 4.2f, E::Left);
     text(231.8f, 8.0f, "DN 780   DIGITAL REVERBERATOR / PROCESSOR", 2.6f);
+
 
     // printed frames: the outer one, AUDIO, the display and keys, MEMORY; all four corners ~4.1 mm in
     // both photos (fitted on the diagonals)
@@ -255,7 +256,7 @@ inline kit::PanelLayout dn780_layout() {
     window(436.7f, 58.4f, 451.6f, 64.4f, 0xffd82a20);
 
     // the software card
-    const uint32_t card = 0xffb9b5aa;
+    const uint32_t card = 0xff3a342c;
     // two printed lines in the same ink: the outer one round ~6 mm corners, the inner ~1.9 mm inside it
     // (~4 mm corners), both measured on the full-panel photo
     constexpr float kCardGap = 1.9f;   // the same on all four sides, concentric corners

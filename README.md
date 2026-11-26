@@ -1,17 +1,19 @@
 # VT Reverb DN780
 
 This fork adds **VT Reverb DN780**: the DN780 emulation below as its own plugin (AU, VST3 and
-standalone app), with a front panel in the VT Reverb style.
+standalone app), with the unit's silver front panel under a VT Reverb style rail.
 
 <img width="1000" alt="VT Reverb DN780" src="docs/vt-reverb-dn780.png" />
 
 - **LOAD FIRMWARE**: choose your v2.2 EPROM image (32 KB), or drop it on the window. No firmware is
   included; the path is remembered.
 - **PROGRAMS** folds the program list in and out; click a program to load it.
+- **MIX** (the red knob on the rail): dry against the effect; double-click for 100 % wet.
 - **Type a value**: click a readout (predelay, pattern, level, decay, LF, HF, room size, memory),
   type a number and press Return. The plugin presses the parameter key and steps UP / DOWN on the
   unit's own firmware until the display shows it (or the nearest value the firmware allows).
-- The keys, displays and LEDs are the firmware's own; **Easy controls** switches to plain sliders.
+- The editor opens on the hardware panel; its keys, displays and LEDs are the firmware's own.
+  **Easy controls** switches to plain sliders.
 
 macOS builds: the **DN780 macOS** workflow (`.github/workflows/dn780-macos.yml`) runs on every push
 to `dn780-macos` and keeps `VTReverbDN780-…-macOS.zip` as the run's artifact. Unzip it, run

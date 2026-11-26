@@ -3,6 +3,31 @@
 namespace kit {
 
 namespace {
+// the rail's Mix knob: a red cap on a fluted black body, as the VT Reverb knobs
+class RailKnobLook : public juce::LookAndFeel_V4 {
+public:
+    void drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override {
+        auto r = juce::Rectangle<float>(float(x), float(y), float(w), float(h)).reduced(1.0f);
+        const float d = std::min(r.getWidth(), r.getHeight());
+        r = r.withSizeKeepingCentre(d, d);
+        const auto c = r.getCentre();
+        const float ang = a0 + pos * (a1 - a0);
+        g.setColour(juce::Colours::black.withAlpha(0.4f));
+        g.fillEllipse(r.translated(0.0f, d * 0.04f));
+        juce::ColourGradient body(juce::Colour(0xff2a2a2a), c.x, r.getY(), juce::Colour(0xff0c0c0c), c.x, r.getBottom(), false);
+        g.setGradientFill(body);
+        g.fillEllipse(r);
+        auto cap = r.reduced(d * 0.13f);
+        const juce::Colour red(0xffbf2a22);
+        juce::ColourGradient cg(red.brighter(0.25f), cap.getX(), cap.getY(), red.darker(0.25f), cap.getX(), cap.getBottom(), false);
+        g.setGradientFill(cg);
+        g.fillEllipse(cap);
+        g.setColour(juce::Colour(0xfff4f4f0));
+        const float s = std::sin(ang), co = -std::cos(ang);
+        g.drawLine(c.x + s * d * 0.08f, c.y + co * d * 0.08f, c.x + s * d * 0.36f, c.y + co * d * 0.36f, std::max(1.5f, d * 0.06f));
+    }
+};
+
 const juce::Colour kBg{0xff1d1f22}, kText{0xffe6e6e6}, kDim{0xff7a7d82},
     kAccent{0xffd9a441};
 constexpr int kW = 560, kRowH = 30, kPad = 16, kNameW = 150, kReadW = 130;
@@ -157,6 +182,25 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc_(p) {
     status_.setFont(juce::FontOptions(12.0f));
     addAndMakeVisible(status_);
 
+    if (!info.own_mix) {   // the Mix knob on the rail
+        panelHasMix_ = true;
+        railKnobLook_ = std::make_unique<RailKnobLook>();
+        mixKnob_.setLookAndFeel(railKnobLook_.get());
+        mixKnob_.setRotaryParameters(juce::MathConstants<float>::pi * 1.2f, juce::MathConstants<float>::pi * 2.8f, true);
+        mixKnob_.setMouseDragSensitivity(200);
+        mixKnobA_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc_.params, "mix", mixKnob_);
+        mixKnob_.setDoubleClickReturnValue(true, 100.0);
+        mixKnob_.setTooltip("Dry signal against the effect: fully right is the effect alone, as the hardware gives it. Double-click: 100 % wet.");
+        mixLabel_.setText("MIX", juce::dontSendNotification);
+        mixLabel_.setFont(juce::FontOptions(16.0f, juce::Font::bold | juce::Font::italic));
+        mixLabel_.setColour(juce::Label::textColourId, juce::Colour(0xffdcdcd8));
+        mixLabel_.setJustificationType(juce::Justification::centredRight);
+        mixValue_.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+        mixValue_.setColour(juce::Label::textColourId, kAccent);
+        addAndMakeVisible(mixKnob_);
+        addAndMakeVisible(mixLabel_);
+        addAndMakeVisible(mixValue_);
+    }
     if (proc_.hasPanel()) {
         panelView_ = std::make_unique<PanelView>(proc_);
         panelView_->setTooltip(juce::String::fromUTF8(info.panel.notes.c_str()));
@@ -180,7 +224,8 @@ void Editor::setMode(bool hardware) {
         if (!hardware) panelView_->releaseAll();
     }
     for (auto& r : rows_) {
-        const bool show = !hardware || r.get() == mixRow();   // the kit's Mix is not on any panel: it stays
+        // the kit's Mix stays under a panel that has no knob for it
+        const bool show = !hardware || (r.get() == mixRow() && !panelHasMix_);
         r->name.setVisible(show);
         r->readout.setVisible(show);
         r->control()->setVisible(show);
@@ -196,11 +241,11 @@ void Editor::layoutSize() {
         const auto& L = proc_.info().panel;
         const int w = int(std::lround(L.width * kPanelPxPerMm)), h = int(std::lround(L.height * kPanelPxPerMm));
         nativeW_ = w + 2 * kPad;
-        nativeH_ = kPad + 34 + programsHeight() + 8 + h + 12 + 28 + 8 + 20 + kPad;
+        nativeH_ = kPad + 40 + programsHeight() + 8 + h + (panelHasMix_ ? 0 : 12 + 28) + 8 + 20 + kPad;
     } else {
         const int g = int(groups_.size());
         nativeW_ = g ? 2 * kPad + columns() * kBoxW + (columns() - 1) * kGap : kW;
-        nativeH_ = kPad + 34 + programsHeight() + 12 + easyHeight() + 12 + 28 + 8 + 20 + kPad;
+        nativeH_ = kPad + 40 + programsHeight() + 12 + easyHeight() + 12 + 28 + 8 + 20 + kPad;
     }
     const float scale = std::clamp(proc_.editorScale, 0.5f, 3.0f);
     setResizeLimits(nativeW_ / 2, nativeH_ / 2, nativeW_ * 3, nativeH_ * 3);
@@ -233,7 +278,10 @@ int Editor::easyHeight() const {
     return h;
 }
 
-Editor::~Editor() { stopTimer(); }
+Editor::~Editor() {
+    stopTimer();
+    mixKnob_.setLookAndFeel(nullptr);
+}
 
 void Editor::paint(juce::Graphics& g) {
     g.fillAll(kBg);
@@ -264,14 +312,20 @@ void Editor::resized() {
 
 void Editor::layoutNative() {
     auto b = juce::Rectangle<int>(nativeW_, nativeH_).reduced(kPad);
-    auto top = b.removeFromTop(34);
-    firmwareButton_.setBounds(top.removeFromLeft(178));
+    auto top = b.removeFromTop(40);
+    firmwareButton_.setBounds(top.removeFromLeft(178).reduced(0, 3));
     top.removeFromLeft(10);
-    programsButton_.setBounds(top.removeFromLeft(178));
+    programsButton_.setBounds(top.removeFromLeft(178).reduced(0, 3));
     top.removeFromLeft(16);
     if (panelView_) modeButton_.setBounds(top.removeFromRight(140).reduced(0, 3));
     top.removeFromRight(12);
-    title_.setBounds(top.removeFromRight(220));
+    if (panelHasMix_) {   // MIX, the knob, its value
+        mixValue_.setBounds(top.removeFromRight(86));
+        mixKnob_.setBounds(top.removeFromRight(40).withSizeKeepingCentre(40, 40));
+        mixLabel_.setBounds(top.removeFromRight(44));
+        top.removeFromRight(16);
+    }
+    title_.setBounds(top.removeFromRight(200));
     firmwareInfo_.setBounds(top);
     presets_.setVisible(false);     // the program list and LOAD FIRMWARE take its place
     romsButton_.setVisible(false);
@@ -283,9 +337,10 @@ void Editor::layoutNative() {
         b.removeFromTop(8);
         const auto& L = proc_.info().panel;
         panelView_->setBounds(b.removeFromTop(int(std::lround(L.height * kPanelPxPerMm))).withWidth(int(std::lround(L.width * kPanelPxPerMm))));
-        b.removeFromTop(12);
-        auto bar = b.removeFromTop(28);
-        if (auto* m = mixRow()) {   // the kit's wet/dry, under the panel's left end
+        auto* m = panelHasMix_ ? nullptr : mixRow();
+        if (m) b.removeFromTop(12);
+        auto bar = m ? b.removeFromTop(28) : juce::Rectangle<int>();
+        if (m) {   // the kit's wet/dry, under the panel's left end
             m->name.setBounds(bar.removeFromLeft(48));
             m->control()->setBounds(bar.removeFromLeft(280));
             bar.removeFromLeft(10);
@@ -388,6 +443,8 @@ void Editor::timerCallback() {
                               juce::dontSendNotification);
     }
     if (have && presets_.getNumItems() == 0) refreshPresets();
+    if (panelHasMix_)
+        if (auto* prm = proc_.params.getParameter("mix")) mixValue_.setText(prm->getCurrentValueAsText(), juce::dontSendNotification);
 }
 
 void Editor::setProgramsShown(bool on) {

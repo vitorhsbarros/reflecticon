@@ -107,6 +107,12 @@ private:
     Row* mixRow() const;
     std::vector<Preset> presetList_;
     std::unique_ptr<juce::FileChooser> chooser_;
+    // the kit's Mix as a red knob on the rail (when the machine does not mix itself)
+    std::unique_ptr<juce::LookAndFeel> railKnobLook_;
+    juce::Slider mixKnob_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixKnobA_;
+    juce::Label mixLabel_, mixValue_;
+    bool panelHasMix_ = false;                  // the Mix knob is on the rail: no slider under the panel
     bool romsShown_ = true;                     // the ROM button, while the ROMs need attention
     static constexpr int kChooseRomsItem = 100000;   // the presets menu's last item
     std::vector<juce::String> groups_;          // Param::group names, in order
