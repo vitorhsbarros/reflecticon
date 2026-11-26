@@ -1,0 +1,71 @@
+# The DN780 plugin alone for macOS: AU, VST3 and the standalone app, universal
+# (Apple silicon and Intel), ad-hoc signed, validated with auval. A trimmed copy
+# of plugin.yml's macOS job for a quick build. Runs on a push to dn780-macos or
+# by hand. The archive is kept as a workflow artifact; it holds no ROM bytes
+# (the plugin asks for the user's v2.2 EPROM image when it starts).
+name: DN780 macOS
+
+on:
+  push:
+    branches: [dn780-macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JUCE_VERSION: "8.0.14"
+  PRODUCT: ReflecticonDN780
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      JUCE_DIR: ${{ github.workspace }}/../JUCE
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache JUCE
+        id: juce
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.JUCE_DIR }}
+          key: juce-${{ env.JUCE_VERSION }}
+
+      - name: Fetch JUCE
+        if: steps.juce.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git "$JUCE_DIR"
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Unix Makefiles" \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DFETCHCONTENT_SOURCE_DIR_JUCE="$JUCE_DIR"
+          cmake --build build -j "$(sysctl -n hw.ncpu)" --target dn780_AU dn780_VST3 dn780_Standalone
+
+      - name: Validate the AU
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/dn780/dn780_artefacts/Release/AU/$PRODUCT.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Dn78 Rflx
+
+      - name: Package
+        run: |
+          name="$PRODUCT-dev-${GITHUB_SHA::7}-macOS"
+          built=build/dn780/dn780_artefacts/Release
+          mkdir -p "package/$name"
+          ditto "$built/AU/$PRODUCT.component" "package/$name/$PRODUCT.component"
+          ditto "$built/VST3/$PRODUCT.vst3" "package/$name/$PRODUCT.vst3"
+          ditto "$built/Standalone/$PRODUCT.app" "package/$name/$PRODUCT.app"
+          sed "s/^PRODUCT=\"Reflecticon224\"/PRODUCT=\"$PRODUCT\"/" 224/juce-plugin/scripts/macsetup_remove_quarantine.command \
+            > "package/$name/macsetup_remove_quarantine.command"
+          chmod +x "package/$name/macsetup_remove_quarantine.command"
+          (cd package && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
+          cat package/*.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReflecticonDN780-macOS
+          path: package/*.zip*
