@@ -39,7 +39,8 @@ struct PanelElement {
         Pot,      // a knob: `param` (host parameter) or `id` (PanelInput), `text` = dial numerals, or
                   // "low|high" for a label at each end, `size` = their cap height (0 = 2.2 mm), `style` =
                   // DialStyle, `colour` = a coloured cap on a black knurled skirt (0 = the chrome knob)
-        Switch,   // a toggle: `param` (a Bool host parameter) or `id` (PanelInput, 0/1); `text` =
+        Switch,   // a toggle: `param` (a Bool host parameter) or `id` (PanelInput, 0/1); style 2 = a lamp
+                  // button (`colour`), lit while the value is 0 (e.g. "bypass": lit = running); `text` =
                   // "upper|lower" position legends are separate Text elements, `style` 1 = up is on
         Hole,     // a rack-ear slot or a screw head (`style` 0 slot, 1 screw)
         Path,     // printed artwork (a logo): `text` = SVG path data in panel millimetres (M L H V C Q A Z,

@@ -238,6 +238,26 @@ public:
     void paint(juce::Graphics& g) override {
         const float s = v_.pxPerMm();
         auto r = getLocalBounds().toFloat();
+        if (e_.style == 2) {   // a lamp button: lit while off (running), dark when on (bypassed)
+            const auto col = juce::Colour(e_.colour ? e_.colour : 0xffd82a20);
+            const bool lit = !on_;
+            const float rr = 0.5f * s;
+            g.setColour(juce::Colours::black.withAlpha(0.35f));
+            g.fillRoundedRectangle(r.translated(0.0f, 0.25f * s), rr);
+            const auto base = lit ? col : col.darker(1.6f).withSaturation(0.6f);
+            juce::ColourGradient lg(base.brighter(lit ? 0.25f : 0.05f), 0, r.getY(), base.darker(0.25f), 0, r.getBottom(), false);
+            g.setGradientFill(lg);
+            g.fillRoundedRectangle(r.reduced(0.2f * s), rr);
+            if (lit) {   // the lamp's glow, from the middle
+                juce::ColourGradient glow(col.brighter(0.7f).withAlpha(0.45f), r.getCentreX(), r.getCentreY(), col.withAlpha(0.0f),
+                                          r.getCentreX() + r.getWidth() * 0.45f, r.getCentreY(), true);
+                g.setGradientFill(glow);
+                g.fillRoundedRectangle(r.reduced(0.2f * s), rr);
+            }
+            g.setColour(juce::Colours::black.withAlpha(0.5f));
+            g.drawRoundedRectangle(r.reduced(0.2f * s), rr, std::max(1.0f, 0.15f * s));
+            return;
+        }
         const auto c = r.getCentre();
         const bool up = on_ == (e_.style == 1);
         // the nut and bushing (sized from the element: about 0.6 and 0.37 of its width)

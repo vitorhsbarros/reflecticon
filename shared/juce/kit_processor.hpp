@@ -26,6 +26,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
+    juce::AudioProcessorParameter* getBypassParameter() const override { return params.getParameter("bypass"); }
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
@@ -89,6 +90,7 @@ private:
     juce::AudioBuffer<float> dry_;
     int dryAt_ = 0;
     std::atomic<float>* mix_ = nullptr;
+    std::atomic<float>* bypass_ = nullptr;
     float mixPrev_ = 1.0f;
     int maxBlock_ = 0;
     bool hardware_ = true;   // a machine with a panel opens on it

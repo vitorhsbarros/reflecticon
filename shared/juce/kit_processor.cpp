@@ -38,6 +38,9 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout(const Info
         ParameterID{"mix", 1}, "Mix", NormalisableRange<float>(0.0f, 100.0f), 100.0f,
         AudioParameterFloatAttributes().withLabel("%").withStringFromValueFunction(
             [](float v, int) { return String(roundToInt(v)) + " % wet"; })));
+    // the kit's bypass (the host's bypass too, getBypassParameter): the dry input, latency-aligned,
+    // crossfaded; the machine keeps running
+    l.add(std::make_unique<AudioParameterBool>(ParameterID{"bypass", 1}, "Bypass", false));
     return l;
 }
 
@@ -62,6 +65,7 @@ Processor::Processor(const MachineType& type)
     }
     host_ = std::make_unique<Host>(type_, raw);
     mix_ = params.getRawParameterValue("mix");
+    bypass_ = params.getRawParameterValue("bypass");
     // a new instance opens the easy editor; KIT_EDITOR=hardware opens the panel (tests, pluginval)
     if (const char* ed = std::getenv("KIT_EDITOR"); ed && std::string(ed) == "hardware") hardware_ = true;
     findRomsAtStart();
@@ -305,7 +309,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         float* o0 = buffer.getWritePointer(0, at);
         float* o1 = buffer.getWritePointer(1, at);
         host_->process(ins, o0, o1, k);
-        const float mix = mix_ ? std::clamp(mix_->load() * 0.01f, 0.0f, 1.0f) : 1.0f;
+        const float mix = (bypass_ && bypass_->load() > 0.5f) ? 0.0f : mix_ ? std::clamp(mix_->load() * 0.01f, 0.0f, 1.0f) : 1.0f;
         if (mix < 1.0f || mixPrev_ < 1.0f) {
             const int lat = std::clamp(getLatencySamples(), 0, kDryRing - maxBlock_ - 1);
             for (int i = 0; i < k; i++) {

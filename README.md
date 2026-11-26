@@ -9,6 +9,8 @@ standalone app), with the unit's silver front panel under a VT Reverb style rail
   included; the path is remembered.
 - **PROGRAMS** folds the program list in and out; click a program to load it.
 - **MIX** (the red knob on the rail): dry against the effect; double-click for 100 % wet.
+- **POWER** (the red button by the keypad) bypasses the plugin: lit = on, dark = the dry signal
+  (latency-aligned, crossfaded). It is also the host's bypass.
 - **Type a value**: click a readout (predelay, pattern, level, decay, LF, HF, room size, memory),
   type a number and press Return. The plugin presses the parameter key and steps UP / DOWN on the
   unit's own firmware until the display shows it (or the nearest value the firmware allows).

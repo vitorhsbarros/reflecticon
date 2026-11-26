@@ -252,8 +252,14 @@ inline kit::PanelLayout dn780_layout() {
                  {Key1, "1", "1"}, {Key2, "2", "2"},   {Key3, "3", "3"}, {KeySto, "STO", "s"}, {Key0, "0", "0"}, {KeySeq, "SEQ", "q"}};
     for (int i = 0; i < 12; i++) key(cx[i % 3], ry[i / 3], pad[i].id, pad[i].legend, pad[i].hot, 15.4f, 8.2f);
 
-    // the power switch (drawn only)
-    window(436.7f, 58.4f, 451.6f, 64.4f, 0xffd82a20);
+    // the power switch, as the plugin's bypass (lit = running): centred on the outer frame's right
+    // edge (443.2), level with the keypad's bottom row (STO 0 SEQ, 63.55)
+    {
+        E b;
+        b.kind = E::Switch;
+        b.x = 443.2f - 7.45f, b.y = 63.55f - 3.0f, b.w = 14.9f, b.h = 6.0f, b.param = "bypass", b.style = 2, b.colour = 0xffd82a20;
+        add(b);
+    }
 
     // the software card
     const uint32_t card = 0xff3a342c;
@@ -300,7 +306,7 @@ inline kit::PanelLayout dn780_layout() {
 
     L.notes = "Click a readout and type a value (Return sets it, Esc cancels). The keys go to the unit's own firmware (keyboard chip and interrupt, as on the unit): select a "
               "parameter and step it with DOWN / UP; type a memory number on the keypad; STO then a number "
-              "stores. REV mutes the reverb while held. The meter, LEVEL and IN (input mute, held) are the "
+              "stores. REV mutes the reverb while held. The red POWER button bypasses the plugin (lit = on). The meter, LEVEL and IN (input mute, held) are the "
               "plugin's own. Memories 34 and 35 (S.O.S., Infinite Room) are not supported. Computer keys: "
               "digits, arrows, p t l d f h r (parameters), s q (STO, SEQ), i v (mutes).";
     return L;

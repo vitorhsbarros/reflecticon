@@ -95,6 +95,10 @@ int main(int argc, char** argv) {
         run(0.5);
     }
     run(wait);
+    if (std::getenv("KIT_SHOT_RMS")) {   // the last block's output level per channel (a bypass check)
+        run(0.2);
+        std::printf("  output RMS L %.4f R %.4f (input L 0.0707 R 0)\n", buf.getRMSLevel(0, 0, 512), buf.getRMSLevel(1, 0, 512));
+    }
     if (!presses.isEmpty() && wait > 0) {   // panels that time keys by the clock (a held reverb clear)
         juce::Thread::sleep(int(wait * 1000));
         proc->host().refresh_panel();
