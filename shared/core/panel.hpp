@@ -93,6 +93,7 @@ struct PanelLayout {
     std::vector<PanelElement> elements;
     std::vector<PanelInput> inputs;
     std::vector<PanelField> fields;   // typeable readouts
+    int power_input = -1;          // a PanelInput that is the power switch: off (< 0.5) bypasses the plugin
     int leds = 0, digits = 0, alpha = 0;   // sizes of the PanelState vectors
     std::string notes;             // what the drawing does not show or drive (for the editor's tooltip)
     bool empty() const { return elements.empty(); }

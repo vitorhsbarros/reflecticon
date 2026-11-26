@@ -309,7 +309,9 @@ void Processor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         float* o0 = buffer.getWritePointer(0, at);
         float* o1 = buffer.getWritePointer(1, at);
         host_->process(ins, o0, o1, k);
-        const float mix = (bypass_ && bypass_->load() > 0.5f) ? 0.0f : mix_ ? std::clamp(mix_->load() * 0.01f, 0.0f, 1.0f) : 1.0f;
+        // bypassed (the kit's bypass, or the panel's power switch off): the dry input alone
+        const bool dry_only = (bypass_ && bypass_->load() > 0.5f) || host_->powered_off();
+        const float mix = dry_only ? 0.0f : mix_ ? std::clamp(mix_->load() * 0.01f, 0.0f, 1.0f) : 1.0f;
         if (mix < 1.0f || mixPrev_ < 1.0f) {
             const int lat = std::clamp(getLatencySamples(), 0, kDryRing - maxBlock_ - 1);
             for (int i = 0; i < k; i++) {

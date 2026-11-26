@@ -239,9 +239,9 @@ std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string& s
 
 kit::Info make_info() {
     kit::Info i;
-    i.name = "Reflecticon RMX16";
+    i.name = "VT Reverb RMX16";
     i.state_tag = "RMX16KIT";
-    i.settings_name = "ReflecticonRMX16";
+    i.settings_name = "VTReverbRMX16";
     i.rom_env = "RMX16_ROMPATH";
     i.inputs = 1;
     i.tail_seconds = 15;

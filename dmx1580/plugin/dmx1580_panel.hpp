@@ -14,6 +14,7 @@
 //   digits   0-3 left to right
 #pragma once
 #include "../../shared/core/panel.hpp"
+#include "../../shared/core/vts_logo.hpp"
 
 namespace dmx1580plug {
 
@@ -28,6 +29,8 @@ enum DmxLed {
     NumDmxLeds
 };
 
+enum DmxPanelIn { InPower = 0 };
+
 inline kit::PanelLayout dmx1580_layout() {
     using E = kit::PanelElement;
     kit::PanelLayout L;
@@ -35,10 +38,11 @@ inline kit::PanelLayout dmx1580_layout() {
     L.height = 88.9f;
     L.face = 0xff151515;
     L.ink = 0xffd6d6cf;
+    L.legend_weight = 700;   // heavy lettering, as the RMX16's
     L.leds = NumDmxLeds;
     L.digits = 4;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
-    auto text = [&](float x, float y, const char* s, float size = 2.6f, int just = E::Centre) {
+    auto text = [&](float x, float y, const char* s, float size = 3.0f, int just = E::Centre) {
         E e;
         e.kind = E::Text;
         e.x = x, e.y = y, e.text = s, e.size = size, e.style = just;
@@ -62,7 +66,7 @@ inline kit::PanelLayout dmx1580_layout() {
         e.x = cx - w / 2, e.y = cy - h / 2, e.w = w, e.h = h, e.id = id, e.text = legend, e.style = style, e.hotkey = hot;
         add(e);
     };
-    auto pot = [&](float cx, float cy, const char* param, float d = 13.5f) {
+    auto pot = [&](float cx, float cy, const char* param, float d = 19.5f) {   // the RMX16's knob size
         E e;
         e.kind = E::Pot;
         e.x = cx - d / 2, e.y = cy - d / 2, e.w = e.h = d, e.param = param, e.text = "0123456789";
@@ -87,8 +91,9 @@ inline kit::PanelLayout dmx1580_layout() {
     hole(9.5f, 6.3f, 0), hole(473.5f, 6.3f, 0), hole(9.5f, 82.0f, 0), hole(473.5f, 82.0f, 0);
     hole(25.6f, 8.4f, 1), hole(457.4f, 8.4f, 1), hole(25.6f, 79.4f, 1), hole(457.4f, 79.4f, 1);
 
-    // the maker's plate: left empty (no maker's name or logo is drawn)
+    // the maker's plate: VT's VTS plate where the unit has the maker's logo
     frame(33.6f, 1.7f, 109.2f, 36.8f);
+    kit::add_vts_logo(L, 38.1f, 4.9f, 104.7f, 33.6f);
 
     // stereo: in sep./mix, out sep./mix, output
     frame(33.6f, 38.9f, 109.2f, 73.5f);
@@ -96,58 +101,62 @@ inline kit::PanelLayout dmx1580_layout() {
     led(54.0f, 48.3f, LedStereo, green);
     text(44.3f, 46.6f, "in");
     text(44.3f, 49.9f, "sep.");
-    sw(43.6f, 58.4f, "monoIn");
+    sw(43.6f, 57.0f, "monoIn");
     text(43.6f, 68.0f, "mix");
     text(63.6f, 46.6f, "out");
     text(63.6f, 49.9f, "sep.");
-    sw(61.6f, 58.4f, "mixOut");
+    sw(61.6f, 57.0f, "mixOut");
     text(62.6f, 68.0f, "mix");
-    text(91.4f, 42.6f, "output");
-    pot(89.3f, 60.0f, "out");
+    text(89.3f, 41.4f, "output");
+    pot(89.3f, 57.0f, "out");
 
     // ch.a / ch.b: input, h/room LEDs, regen
     frame(111.7f, 1.7f, 188.0f, 73.5f);
-    text(115.0f, 4.9f, "ch.a", 2.6f, E::Left);
-    text(115.0f, 41.4f, "ch.b", 2.6f, E::Left);
-    pot(129.6f, 20.6f, "inA");
-    pot(170.1f, 20.6f, "fbGainA");
-    pot(129.6f, 60.0f, "inB");
-    pot(170.1f, 60.0f, "fbGainB");
-    text(151.0f, 4.9f, "6dB", 2.3f);
-    led(150.6f, 9.8f, LedA6, red, 2.6f);
-    led(150.6f, 16.1f, LedA12, amber, 2.6f);
-    led(150.6f, 22.6f, LedA18, green, 2.6f);
-    text(151.0f, 28.0f, "18dB", 2.3f);
-    text(151.0f, 46.6f, "6dB", 2.3f);
-    led(150.6f, 51.4f, LedB6, red, 2.6f);
-    led(150.6f, 58.0f, LedB12, amber, 2.6f);
-    led(150.6f, 64.6f, LedB18, green, 2.6f);
-    text(151.0f, 69.6f, "18dB", 2.3f);
+    text(115.0f, 4.9f, "ch.a", 3.0f, E::Left);
+    text(115.0f, 41.4f, "ch.b", 3.0f, E::Left);
+    pot(129.6f, 18.0f, "inA");
+    pot(170.1f, 18.0f, "fbGainA");
+    pot(129.6f, 57.0f, "inB");
+    pot(170.1f, 57.0f, "fbGainB");
+    text(151.0f, 6.0f, "6db", 2.6f);
+    led(150.6f, 11.5f, LedA6, red, 2.6f);
+    led(150.6f, 18.0f, LedA12, amber, 2.6f);
+    led(150.6f, 24.5f, LedA18, green, 2.6f);
+    text(151.0f, 30.0f, "18db", 2.6f);
+    text(151.0f, 45.0f, "6db", 2.6f);
+    led(150.6f, 50.5f, LedB6, red, 2.6f);
+    led(150.6f, 57.0f, LedB12, amber, 2.6f);
+    led(150.6f, 63.5f, LedB18, green, 2.6f);
+    text(151.0f, 69.0f, "18db", 2.6f);
     text(126.0f, 37.3f, "input");
-    text(138.5f, 37.3f, "\xe2\x80\x94\xe2\x80\x94");
+    text(139.6f, 37.3f, "\xe2\x80\x94");
     text(152.0f, 37.3f, "h/room");
-    text(162.6f, 37.3f, "\xe2\x80\x94\xe2\x80\x94");
+    text(163.2f, 37.3f, "\xe2\x80\x94");
     text(173.0f, 37.3f, "regen");
-    text(184.3f, 37.3f, "\xe2\x80\x94\xe2\x80\x94");
+    text(183.6f, 37.3f, "\xe2\x80\x94");
 
     // vco speed / depth
     frame(190.5f, 1.7f, 226.8f, 73.5f);
-    pot(209.0f, 16.0f, "vcoSpeed");
-    text(209.0f, 32.6f, "speed");
+    pot(209.0f, 18.0f, "vcoSpeed");
+    text(209.0f, 33.8f, "speed");
     text(196.4f, 37.3f, "vco");
     led(220.5f, 36.8f, LedRate, amber, 2.6f);
-    text(209.0f, 42.2f, "depth");
-    pot(209.0f, 59.4f, "vcoDepth");
+    text(209.0f, 39.9f, "depth");
+    pot(209.0f, 57.0f, "vcoDepth");
 
-    // norm/lock in, chan. a in phase/out
+    // norm / lock in for ch a and ch b, as VT's reference panel. The firmware has one lock-in input,
+    // so ch a's switch drives it and ch b's is drawn only; chan. a in phase/out is in easy mode.
     frame(228.9f, 1.7f, 256.6f, 73.5f);
     text(243.0f, 7.6f, "norm");
-    sw(243.0f, 17.0f, "lockin");
-    text(243.0f, 25.0f, "lock in");
-    text(243.0f, 45.2f, "chan. a");
-    text(243.0f, 49.9f, "in phase");
-    sw(243.0f, 58.4f, "phaseA");
-    text(243.0f, 67.6f, "out");
+    text(235.6f, 15.9f, "ch");
+    text(235.6f, 20.1f, "a");
+    sw(245.0f, 18.0f, "lockin");
+    text(243.0f, 28.0f, "lock in");
+    text(243.0f, 46.6f, "norm");
+    text(235.6f, 54.9f, "ch");
+    text(235.6f, 59.1f, "b");
+    sw(245.0f, 57.0f, "", 1);
+    text(243.0f, 67.0f, "lock in");
 
     // display
     frame(259.4f, 1.7f, 354.9f, 43.0f);
@@ -156,7 +165,7 @@ inline kit::PanelLayout dmx1580_layout() {
     led(265.7f, 18.9f, -1, 0xffd8c060);   // a third LED here, never seen lit: drawn dark
     led(265.7f, 26.3f, LedVco, green);
     text(265.7f, 31.6f, "vco");
-    text(306.6f, 4.6f, "delay \xc2\xb7 milliseconds", 2.2f);
+    text(306.6f, 4.6f, "delay \xc2\xb7 milliseconds", 2.6f);
     {
         E w;
         w.kind = E::Window;
@@ -196,42 +205,52 @@ inline kit::PanelLayout dmx1580_layout() {
     text(332.9f, 70.6f, "up");
 
     // keypad
-    frame(357.6f, 1.7f, 425.9f, 73.5f);
+    frame(357.6f, 1.7f, 428.5f, 73.5f);   // as wide as the RMX16's keypad section
     {
         E b;
         b.kind = E::Frame;
         b.style = 1;
         b.colour = 0xff1a1a1a;   // the rubber bezel: dark grey, round corners
         b.size = 3.0f;
-        b.x = 361.6f, b.y = 4.4f, b.w = 60.5f, b.h = 67.0f;
+        b.x = 363.3f, b.y = 4.6f, b.w = 59.6f, b.h = 66.0f;   // the RMX16's bezel
         add(b);
     }
     // the AMS keypad (as the RMX16's), measured on retrogear-2943: a 12.8 mm pitch both ways, 8.5 x 6.6 mm caps
-    const float kx[4] = {374.1f, 386.9f, 399.7f, 412.5f}, ky[4] = {18.9f, 31.7f, 44.5f, 57.3f};
+    // placed in the bezel as on the RMX16 (first key 10.0 mm in, 14.5 mm down)
+    const float kx[4] = {373.3f, 386.1f, 398.9f, 411.7f}, ky[4] = {19.1f, 31.9f, 44.7f, 57.5f};
     const char* legend[4][4] = {{"1", "2", "3", "A"}, {"4", "5", "6", "B"}, {"7", "8", "9", "C"}, {"*", "0", "#", "D"}};
     const int code[4][4] = {{1, 2, 3, 0xA}, {4, 5, 6, 0xB}, {7, 8, 9, 0xC}, {0xF, 0, 0xD, 0xE}};
     const char* hot[4][4] = {{"1", "2", "3", "a"}, {"4", "5", "6", "b"}, {"7", "8", "9", "c"}, {"*.", "0", "#\r", "d"}};
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++) key(kx[c], ky[r], 8.5f, 6.6f, code[r][c], legend[r][c], E::KeypadCream, hot[r][c]);
 
-    // power, reset (drawn; not emulated: the core has no cold restart while streaming)
-    frame(428.4f, 1.7f, 449.4f, 43.0f);
-    text(439.3f, 7.6f, "on");
-    sw(439.3f, 16.4f, "", 1);
-    text(439.3f, 25.0f, "off");
-    led(439.3f, 32.0f, LedPower, red);
-    text(439.0f, 37.8f, "power");
-    frame(428.4f, 45.8f, 449.4f, 73.5f);
-    sw(439.3f, 58.8f, "", 1);
-    text(439.0f, 67.8f, "reset");
+    // power (off bypasses the plugin and darkens the panel), reset (drawn; not emulated: the core has
+    // no cold restart while streaming)
+    frame(431.0f, 1.7f, 452.0f, 43.0f);
+    text(441.9f, 7.6f, "on");
+    {
+        E e;
+        e.kind = E::Switch;
+        e.x = 441.9f - 3.0f, e.y = 16.4f - 5.5f, e.w = 6.0f, e.h = 11.0f, e.id = InPower, e.style = 1;
+        add(e);
+    }
+    text(441.9f, 25.0f, "off");
+    led(441.9f, 32.0f, LedPower, red);
+    text(441.6f, 37.8f, "power");
+    frame(431.0f, 45.8f, 452.0f, 73.5f);
+    sw(441.9f, 58.8f, "", 1);
+    text(441.6f, 67.8f, "reset");
 
-    frame(33.6f, 76.7f, 449.4f, 85.1f);
-    text(241.5f, 80.9f, "model dmx15-80S: computer controlled stereo digital delay", 2.9f);   // the maker's name and town left off
+    frame(33.6f, 76.7f, 452.0f, 85.1f);
+    text(242.8f, 80.9f, "model  dmx 15-80 S : computer controlled stereo digital delay : viktor teknik systems", 3.6f);
 
+    L.inputs = {{InPower, "power", 0, 1, 1}};
+    L.power_input = InPower;
     L.notes = "Keys go straight to the firmware's keypad scan (shift-click latches a key down; computer keys: "
               "digits, . or * for *, Return or # for #, a b c d, arrows nudge). Knobs and switches are the "
-              "plugin's parameters. Not driven: the ^/v LEDs (never lit by this firmware), the LED between the "
-              "nudge keys, power and reset. The h/room amber threshold (12 dB) is assumed.";
+              "plugin's parameters (ch a's norm / lock in is the firmware's lock-in; chan. a in phase is in easy "
+              "controls). Not driven: ch b's lock-in switch, the ^/v LEDs (never lit by this firmware), the LED between the "
+              "nudge keys and reset. Power off bypasses the plugin (the dry signal passes). The h/room amber threshold (12 dB) is assumed.";
     return L;
 }
 

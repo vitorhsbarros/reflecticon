@@ -1,16 +1,17 @@
-# The RMX16 plugin. Hosts key saved sessions on the manufacturer and plugin codes: never change them
-# once released. Rflx is shared by every reflecticon plugin (the 224 first used it).
+# The RMX16 plugin, as VT Reverb RMX16. Hosts key saved sessions on the manufacturer and plugin
+# codes: never change them once released. VtAu is VT's manufacturer code (as VT Reverb DN780);
+# VtRx keeps it apart from upstream reflecticon's RMX16 (Rflx Rx16), so both can be installed.
 add_library(rmx16_core STATIC core/rmx16_core.c)
 set_target_properties(rmx16_core PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
 target_compile_options(rmx16_core PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/O2,-O2>)
 
 add_machine_plugin(rmx16
-    PRODUCT_NAME "ReflecticonRMX16"
-    PLUGIN_NAME "Reflecticon RMX16"
-    COMPANY_NAME "joelanders"
-    BUNDLE_ID "net.joelanders.reflecticon.rmx16"
-    MANUFACTURER_CODE Rflx
-    PLUGIN_CODE Rx16
+    PRODUCT_NAME "VTReverbRMX16"
+    PLUGIN_NAME "VT Reverb RMX16"
+    COMPANY_NAME "VT"
+    BUNDLE_ID "com.vt.reverbrmx16"
+    MANUFACTURER_CODE VtAu
+    PLUGIN_CODE VtRx
     VST3_CATEGORIES Fx Reverb
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/rmx16_plugin.cpp

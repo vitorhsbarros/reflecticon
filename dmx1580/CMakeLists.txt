@@ -1,6 +1,6 @@
-# The DMX 15-80 plugin. Hosts key saved sessions on the manufacturer and plugin codes: never change them
-# once released. Rflx is shared by every reflecticon plugin (the 224 first used it). Its codes
-# differ from the DMX project's own plugin (Dx15/Dx80), so both can be installed.
+# The DMX 15-80 plugin, as VT Delay DMX 15-80S. Hosts key saved sessions on the manufacturer and
+# plugin codes: never change them once released. VtAu is VT's manufacturer code (as VT Reverb DN780);
+# VtDx keeps it apart from upstream reflecticon's DMX 15-80 (Rflx Dm15), so both can be installed.
 
 # The dump repairs as a C string: ROM 3's SHA-256 before and after, and bit masks (no ROM bytes).
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/core/patches.txt DMX_PATCHES_TEXT)
@@ -11,12 +11,12 @@ configure_file(${DMX_GEN}/dmx1580_patches.h.tmp ${DMX_GEN}/dmx1580_patches.h COP
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/patches.txt)
 
 add_machine_plugin(dmx1580
-    PRODUCT_NAME "ReflecticonDMX1580"
-    PLUGIN_NAME "Reflecticon DMX 15-80"
-    COMPANY_NAME "joelanders"
-    BUNDLE_ID "net.joelanders.reflecticon.dmx1580"
-    MANUFACTURER_CODE Rflx
-    PLUGIN_CODE Dm15
+    PRODUCT_NAME "VTDelayDMX1580S"
+    PLUGIN_NAME "VT Delay DMX 15-80S"
+    COMPANY_NAME "VT"
+    BUNDLE_ID "com.vt.delaydmx1580s"
+    MANUFACTURER_CODE VtAu
+    PLUGIN_CODE VtDx
     VST3_CATEGORIES Fx Delay
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/dmx1580_plugin.cpp

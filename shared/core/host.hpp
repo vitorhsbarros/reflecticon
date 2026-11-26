@@ -29,7 +29,10 @@ public:
     // APVTS raw parameter values). They must outlive the Host.
     Host(const MachineType& type, std::vector<const std::atomic<float>*> values)
         : type_(type), values_(std::move(values)), scratch_(values_.size()) {
-        for (auto& in : type_.info.panel.inputs) inputs_.push_back({in.id, in.def});
+        for (auto& in : type_.info.panel.inputs) {
+            inputs_.push_back({in.id, in.def});
+            if (in.id == type_.info.panel.power_input) powered_off_.store(in.def < 0.5f, std::memory_order_relaxed);
+        }
         worker_ = std::thread([this] { work(); });
     }
     ~Host() {
@@ -128,9 +131,13 @@ public:
                 if (in.id == id) in.value = value, found = true;
             if (!found) inputs_.push_back({id, value});
             inputs_dirty_ = true;
+            if (id == type_.info.panel.power_input) powered_off_.store(value < 0.5f, std::memory_order_relaxed);
         }
         wake_.notify_all();
     }
+    // The panel's power switch is off (PanelLayout::power_input): the plugin passes its input
+    // through dry. Lock-free (the audio thread reads it).
+    bool powered_off() const { return powered_off_.load(std::memory_order_relaxed); }
     float panel_input_value(int id) const {
         std::lock_guard<std::mutex> q(queue_m_);
         for (auto& in : inputs_)
@@ -266,6 +273,7 @@ private:
         int id;
         float value;
     };
+    std::atomic<bool> powered_off_{false};
     mutable std::mutex queue_m_;   // keys_, inputs_; held briefly (panel_key/panel_input only queue)
     std::vector<KeyEv> keys_;
     std::vector<Input> inputs_;

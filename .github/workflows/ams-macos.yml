@@ -1,0 +1,77 @@
+# VT Reverb RMX16 and VT Delay DMX 15-80S for macOS: AU, VST3 and the standalone app, universal
+# (Apple silicon and Intel), ad-hoc signed, validated with auval. One job per plugin. Runs on a push
+# to dn780-macos or by hand. The archives are kept as workflow artifacts; they hold no ROM bytes
+# (each plugin asks for the user's own ROM images when it starts).
+name: AMS macOS
+
+on:
+  push:
+    branches: [dn780-macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JUCE_VERSION: "8.0.14"
+
+jobs:
+  macos:
+    runs-on: macos-15-intel   # Intel runner: usually a shorter queue; still builds universal (arm64 + x86_64)
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: rmx16, product: VTReverbRMX16, code: VtRx, artifact: VTReverbRMX16-macOS }
+          - { id: dmx1580, product: VTDelayDMX1580S, code: VtDx, artifact: VTDelayDMX1580S-macOS }
+    env:
+      JUCE_DIR: ${{ github.workspace }}/../JUCE
+      ID: ${{ matrix.id }}
+      PRODUCT: ${{ matrix.product }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache JUCE
+        id: juce
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.JUCE_DIR }}
+          key: juce-${{ env.JUCE_VERSION }}
+
+      - name: Fetch JUCE
+        if: steps.juce.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "$JUCE_VERSION" https://github.com/juce-framework/JUCE.git "$JUCE_DIR"
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Unix Makefiles" \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DFETCHCONTENT_SOURCE_DIR_JUCE="$JUCE_DIR"
+          cmake --build build -j "$(sysctl -n hw.ncpu)" --target ${ID}_AU ${ID}_VST3 ${ID}_Standalone
+
+      - name: Validate the AU
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/$ID/${ID}_artefacts/Release/AU/$PRODUCT.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx ${{ matrix.code }} VtAu
+
+      - name: Package
+        run: |
+          name="$PRODUCT-dev-${GITHUB_SHA::7}-macOS"
+          built=build/$ID/${ID}_artefacts/Release
+          mkdir -p "package/$name"
+          ditto "$built/AU/$PRODUCT.component" "package/$name/$PRODUCT.component"
+          ditto "$built/VST3/$PRODUCT.vst3" "package/$name/$PRODUCT.vst3"
+          ditto "$built/Standalone/$PRODUCT.app" "package/$name/$PRODUCT.app"
+          sed "s/^PRODUCT=\"Reflecticon224\"/PRODUCT=\"$PRODUCT\"/" 224/juce-plugin/scripts/macsetup_remove_quarantine.command \
+            > "package/$name/macsetup_remove_quarantine.command"
+          chmod +x "package/$name/macsetup_remove_quarantine.command"
+          (cd package && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
+          cat package/*.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: package/*.zip*

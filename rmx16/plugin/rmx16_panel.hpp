@@ -17,6 +17,7 @@
 //            firmware as pots 1 and 2)
 #pragma once
 #include "../../shared/core/panel.hpp"
+#include "../../shared/core/vts_logo.hpp"
 
 namespace rmx16plug {
 
@@ -82,8 +83,9 @@ inline kit::PanelLayout rmx16_layout() {
     hole(8.0f, 5.2f, 0), hole(475.0f, 5.2f, 0), hole(8.0f, 83.7f, 0), hole(475.0f, 83.7f, 0);
     hole(25.5f, 9.0f, 1), hole(457.5f, 9.0f, 1), hole(25.5f, 80.5f, 1), hole(457.5f, 80.5f, 1);
 
-    // the maker's plate: left empty (no maker's name or logo is drawn)
+    // the maker's plate: VT's VTS plate where the unit has the maker's logo
     frame(33.3f, 2.6f, 100.3f, 36.8f);
+    kit::add_vts_logo(L, 37.3f, 5.6f, 96.3f, 33.8f);
 
     // input / o/flo / output
     frame(33.3f, 38.6f, 100.3f, 78.8f);
@@ -193,12 +195,14 @@ inline kit::PanelLayout rmx16_layout() {
 
     // the model strip
     frame(33.3f, 80.1f, 452.8f, 87.4f);
-    text(242.0f, 83.75f, "model  rmx 16 : digital  reverberation  system", 4.0f);   // the maker's name and town left off
+    text(242.0f, 83.75f, "model  rmx 16 : digital  reverberation  system : viktor  teknik  systems", 4.0f);
 
     L.inputs = {{InPot, "pot", 0, 255, 128}, {InPower, "power", 0, 1, 1}};
+    L.power_input = InPower;   // off bypasses the plugin
     L.notes = "Keys go straight to the firmware's keyboard scan (shift-click latches a key down for chords; "
               "computer keys: digits, . or * for *, Return or # for #, arrows nudge). The in/out pots are the "
-              "plugin's Input and Output; the o/flo LEDs are not modelled (drawn dark).";
+              "plugin's Input and Output; the o/flo LEDs are not modelled (drawn dark). Power off bypasses the plugin (the dry signal passes); "
+              "on boots the firmware again.";
     return L;
 }
 

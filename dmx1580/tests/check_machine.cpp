@@ -234,6 +234,20 @@ int main(int argc, char** argv) {
         host->refresh_panel();
         ps = host->panel();
         check(ps.leds[7] && ps.leds[8] && ps.leds[9], "a loud input: ch.a 6/12/18 dB LEDs lit");
+        // the power switch: off bypasses the plugin (the host's flag) and darkens the panel
+        check(!host->powered_off(), "power on at start: not bypassed");
+        host->panel_input(0, 0.0f);
+        run_audio(*host, 0.2);
+        host->refresh_panel();
+        ps = host->panel();
+        bool dark = true;
+        for (auto v : ps.leds) dark = dark && v == 0;
+        for (auto v : ps.digits) dark = dark && v == 0;
+        check(host->powered_off() && dark, "power off: bypassed, panel dark");
+        host->panel_input(0, 1.0f);
+        run_audio(*host, 0.2);
+        host->refresh_panel();
+        check(!host->powered_off() && host->panel().leds[13], "power on: not bypassed, power LED lit");
     }
 
     std::printf("7. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");

@@ -4,6 +4,7 @@
 #include "../core/engine.hpp"
 #include "dmx1580_patches.h"   // generated from core/patches.txt: bit masks and hashes, no ROM bytes
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -122,6 +123,9 @@ public:
     }
 
     void panel_key(int id, bool down) override { engine_.panel_key(id, down); }
+    void panel_input(int id, float v) override {
+        if (id == InPower) powered_.store(v > 0.5f, std::memory_order_relaxed);
+    }
     kit::PanelState panel() const override {
         kit::PanelState o;
         dmxkit::Shown s = engine_.shown();
@@ -143,6 +147,10 @@ public:
             on(c ? LedB6 : LedA6, s.peak[c] > 0.501f);
         }
         on(LedPower, true);
+        if (!powered_.load(std::memory_order_relaxed)) {   // off: the panel is dark (the plugin is bypassed)
+            std::fill(o.digits.begin(), o.digits.end(), 0);
+            std::fill(o.leds.begin(), o.leds.end(), 0);
+        }
         if (s.driver_key >= 0) o.held.push_back(s.driver_key);
         if (s.adopt_serial) {
             o.adopt.assign(s.adopt, s.adopt + 4);   // delay A, delay B, pitch A, pitch B: the first four parameters
@@ -247,6 +255,7 @@ private:
     }
 
     std::vector<uint8_t> roms_[4];
+    std::atomic<bool> powered_{true};
     dmxkit::Engine engine_;
     dmxkit::Options opts_;
     std::vector<float> v_;   // control thread: the last parameters
@@ -265,9 +274,9 @@ std::unique_ptr<kit::Machine> boot(const kit::RomSet& roms, const std::string&, 
 
 kit::Info make_info() {
     kit::Info i;
-    i.name = "Reflecticon DMX 15-80";
+    i.name = "VT Delay DMX 15-80S";
     i.state_tag = "DX1580KIT";
-    i.settings_name = "ReflecticonDMX1580";
+    i.settings_name = "VTDelayDMX1580S";
     i.rom_env = "DMX1580_ROMPATH";
     i.inputs = 2;
     i.tail_seconds = 5;

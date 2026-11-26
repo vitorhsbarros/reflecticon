@@ -205,8 +205,10 @@ int main(int argc, char** argv) {
         bool dark = true;
         for (auto d : off.digits) dark = dark && d == 0;
         check(dark && off.leds[10] == 0, "power off: digits and power LED dark");
+        check(h2.powered_off(), "power off: the host bypasses the plugin");
         h2.panel_input(3, 1.0f);
-        run_audio(h2, 3.5);
+        run_audio(h2, 5.0);   // the boot is 2.6 s of machine time; a slow machine needs the margin
+        check(!h2.powered_off(), "power on: the bypass ends");
         check(h2.panel().leds[10] && !h2.readouts().panel.empty(), "power on: boots again [" + h2.readouts().panel + "]");
     }
 

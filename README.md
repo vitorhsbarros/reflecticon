@@ -22,6 +22,25 @@ to `dn780-macos` and keeps `VTReverbDN780-…-macOS.zip` as the run's artifact. 
 `macsetup_remove_quarantine.command`, then copy the `.component` to `~/Library/Audio/Plug-Ins/Components/`
 and the `.vst3` to `~/Library/Audio/Plug-Ins/VST3/`.
 
+## VT Reverb RMX16 and VT Delay DMX 15-80S
+
+The fork's RMX16 and DMX 15-80S emulations as VT plugins (AU, VST3 and standalone app), with a VTS
+maker's plate and the same rail (LOAD FIRMWARE, PROGRAMS, MIX, Easy controls).
+
+<img width="1000" alt="VT Reverb RMX16" src="docs/vt-reverb-rmx16.png" />
+<img width="1000" alt="VT Delay DMX 15-80S" src="docs/vt-delay-dmx1580s.png" />
+
+- **LOAD FIRMWARE**: choose the ROM files or their folder. RMX16: v3.2 boot ROM R316 and IC1-IC4.
+  DMX 15-80S: DMX23-3 and DMX-10-SHL-406-1/2/3. No firmware is included.
+- **Power on/off**: off bypasses the plugin (the dry signal, latency-aligned, crossfaded) and darkens
+  the panel; on boots the RMX16's firmware again. Saved with the session.
+- The DMX's ch a norm / lock in switch is the firmware's lock-in; ch b's is drawn only. Chan. a in
+  phase is in Easy controls.
+
+macOS builds: the **AMS macOS** workflow (`.github/workflows/ams-macos.yml`) runs on every push to
+`dn780-macos` and keeps `VTReverbRMX16-…-macOS.zip` and `VTDelayDMX1580S-…-macOS.zip` as the run's
+artifacts. Install them as the DN780 above.
+
 ---
 
 # reflecticon
