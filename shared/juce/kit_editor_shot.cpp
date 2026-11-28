@@ -36,6 +36,10 @@ int main(int argc, char** argv) {
             proc->setHardwareMode(true);
             continue;
         }
+        if (a == "easy") {   // the default editor is the hardware panel
+            proc->setHardwareMode(false);
+            continue;
+        }
         if (a.startsWith("wait=")) {
             wait = a.fromFirstOccurrenceOf("=", false, false).getDoubleValue();
             continue;

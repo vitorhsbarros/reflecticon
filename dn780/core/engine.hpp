@@ -24,11 +24,13 @@
 // 2026-11-11 (3 of 4 recordings; the hardware truth is in the unread converter PROM IC10).
 #pragma once
 #include "dn780.hpp"
+#include "analog.hpp"
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/rate_bridge.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <vector>
 
 namespace dn780 {
 
@@ -52,7 +54,11 @@ public:
         // 12 kHz, standing in for the converter board's KTR009 filters
         bridge_.setup(host_rate, max_block, 234375, 8, 12000.0, 1);
         fade_len_ = std::max(1, int(0.010 * kFs));
+        analog_.prepare(double(host_rate));
+        scratch_.assign(size_t(std::max(1, max_block)), 0.0f);
     }
+    // The converter board's analogue side (analog.hpp): filters, output hold, noise. Live.
+    void set_analog(bool on) { analog_on_.store(on, std::memory_order_relaxed); }
     long latency() const { return bridge_.latency(); }
     double latency_exact() const { return bridge_.latency_exact(); }
 
@@ -98,9 +104,24 @@ public:
             return;
         }
         if (mailbox_.take(next_)) have_next_ = true;
+        const bool an = analog_on_.load(std::memory_order_relaxed);
+        if (an != analog_live_) {
+            analog_live_ = an;
+            analog_.reset();
+        }
         const float* ins[1] = {in};
+        if (analog_live_ && n <= int(scratch_.size())) {
+            for (int i = 0; i < n; i++) scratch_[size_t(i)] = analog_.filter(0, in[i]);
+            ins[0] = scratch_.data();
+        }
         bridge_.process(ins, out_l, out_r, n,
                         [this](const float* const* x, float* l, float* r, int count) { render(x[0], l, r, count); });
+        if (analog_live_) {
+            for (int i = 0; i < n; i++) {
+                out_l[i] = analog_.filter(1, out_l[i]);
+                out_r[i] = analog_.filter(2, out_r[i]);
+            }
+        }
     }
 
 private:
@@ -146,6 +167,7 @@ private:
                 continue;
             }
             double v = double(x[i]) * 32768.0;
+            if (analog_live_) v += analog_.adc_noise();
             int16_t adc = int16_t(v >= 32767.0 ? 32767 : v <= -32768.0 ? -32768 : std::lrint(v));
             int16_t dl, dr;
             dsp_.sample(adc, dl, dr);
@@ -155,14 +177,23 @@ private:
                 if (fade_ > 0) fade_--;
             }
             float g = float(fade_) / float(fade_len_);
-            l[i] = g * float(dr) / 32768.0f;  // instruction 127 = left
-            r[i] = g * float(dl) / 32768.0f;
+            double ol = dr, orr = dl;  // instruction 127 = left
+            if (analog_live_) {
+                ol = analog_.dac(0, ol);
+                orr = analog_.dac(1, orr);
+            }
+            l[i] = g * float(ol / 32768.0);
+            r[i] = g * float(orr / 32768.0);
         }
     }
 
     Firmware fw_;
     Dsp dsp_;
     kit::RateBridgeT<64> bridge_;   // 64 taps per phase: closer to dn780fx's offline filter
+    Analog analog_;
+    std::vector<float> scratch_;
+    std::atomic<bool> analog_on_{true};
+    bool analog_live_ = false;
     uint8_t prom_[32] = {};
     kit::Mailbox<Program> mailbox_;
     std::atomic<bool> calibrate_{false};

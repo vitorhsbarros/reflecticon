@@ -23,7 +23,7 @@ const char* const kPrograms[] = {"Hall", "Plate", "Chamber", "Room", "Alive",
 constexpr int kNumPrograms = 10;
 constexpr int kFirstProgram = 0x0A;
 
-enum P { Program, Predelay, Pattern, Level, LF, HF, Decay, Size, Calibrated, InputLevel, NumParams };
+enum P { Program, Predelay, Pattern, Level, LF, HF, Decay, Size, Calibrated, InputLevel, AnalogSide, NumParams };
 
 // v2.2 ROM layout (notes/2026-11-10-0244-v22-param-map.md)
 constexpr size_t kClampTable = 0x1CA0;   // 12 x 14 bytes for E039 0A-15: 7 maxima, 7 minima (E031-E037)
@@ -80,6 +80,10 @@ public:
     void set_params(const std::vector<float>& v) override {
         if (v.size() > InputLevel)   // a linear pot: 5 = 0 dB
             gain_.store(std::max(0.0f, v[InputLevel]) / 5.0f, std::memory_order_relaxed);
+        if (v.size() > AnalogSide) {
+            analog_.store(v[AnalogSide] > 0.5f, std::memory_order_relaxed);
+            engine_.set_analog(v[AnalogSide] > 0.5f);
+        }
         int pi = std::clamp(int(std::lround(v[Program])), 0, kNumPrograms - 1);
         int prog = kFirstProgram + pi;
         uint8_t bytes[7];
@@ -167,6 +171,7 @@ public:
             else std::snprintf(b, sizeof b, "%+.1f dB", 20.0 * std::log10(g));
             o.param[InputLevel] = b;
         }
+        o.param[AnalogSide] = analog_.load(std::memory_order_relaxed) ? "modelled board" : "ideal";
         // the panel left to right: name, predelay, pattern, level, decay, LF, HF, size
         o.panel = digits({9, 10}) + "  " + digits({13, 14, 15}) + "  " + digits({12}) + "  " + digits({0}) + "  " +
                   digits({3, 1}) + "  " + digits({2, 5}) + "  " + digits({6, 7}) + "  " + digits({11, 8});
@@ -344,6 +349,7 @@ private:
     mutable uint32_t adopt_serial_ = 0;
     // shared with the audio thread
     std::atomic<float> gain_{1.0f};
+    std::atomic<bool> analog_{true};
     std::atomic<bool> in_mute_{false};
     mutable std::atomic<float> meter_{0.0f};
     std::vector<float> in_;   // the input after LEVEL / IN (audio thread)
@@ -380,13 +386,14 @@ kit::Info make_info() {
         {"size", "Room size", K::Int, 0, 11, 1, {}, ""},
         {"calibrated", "Real-unit tail", K::Bool, 0, 1, 0, {}, ""},
         {"inputLevel", "Input", K::Float, 0, 10, 5, {}, ""},
+        {"analog", "Converters", K::Bool, 0, 1, 1, {}, ""},
     };
     // the boxes follow the panel's own brackets (REFLECTIONS, REVERBERATION)
     kit::group(i.params, "Program", {{"program", "Program"}, {"predelay", "Predelay"}});
     kit::group(i.params, "Reflections", {{"pattern", "Pattern"}, {"level", "Level"}});
     kit::group(i.params, "Reverberation", {{"decay", "Decay"}, {"lf", "LF"}, {"hf", "HF"}, {"size", "Room size"},
                                            {"calibrated", "Tail"}});
-    kit::group(i.params, "In / Out", {{"inputLevel", "Input"}});
+    kit::group(i.params, "In / Out", {{"inputLevel", "Input"}, {"analog", "Converters"}});
     i.groups = {"Program", "Reflections", "Reverberation", "In / Out"};
     i.mix_group = "In / Out";
     kit::describe(i.params, {
@@ -410,6 +417,8 @@ kit::Info make_info() {
          "Shapes the reverb tail to match recordings of a real unit instead of the design values."},
         {"inputLevel",
          "The front panel's LEVEL knob: 5 (straight up) is 0 dB, 10 is +6 dB, 0 is off."},
+        {"analog",
+         "The converter board's analogue side: the 12 kHz input and output filters, the DAC's sample-and-hold droop, coupling capacitors and the converters' noise floor. Off is the bare 16-bit DSP with an ideal 12 kHz band-limit."},
     });
     i.roms = {{"firmware EPROM",
                {0x4000, 0x8000},
