@@ -297,7 +297,8 @@ kit::Info make_info() {
          "The front panel's OUTPUT level, after the converters."},
         {"analog",
          "The input card's filters before the converter and the DAC's hold and output filters after it, "
-         "from the DMX family's cards the unit is built from (on by default). Off: the digital path alone."},
+         "from the DMX family's cards the unit is built from, with the output driver's soft clipping above 11 V "
+         "and the op-amps' noise (on by default). Off: the digital path alone."},
         {"converter",
          "The unit's input converter: a 12-bit converter whose gain switches in 6 dB steps with the level, so loud passages are coarser (12 bits) than quiet ones (15). Off: a clean 16-bit input."},
     });

@@ -12,15 +12,19 @@
 
 namespace kit {
 
-// A button on the top rail (LOAD FIRMWARE, PROGRAMS): dark, outlined, bold italic capitals.
+// A button on the top rail (LOAD FIRMWARE, PROGRAMS): dark, outlined, bold italic capitals. A
+// toggle (ANALOG) has a lamp at its left, lit while on.
 class RailButton : public juce::Button {
 public:
-    explicit RailButton(const juce::String& text, bool fold = false) : juce::Button(text), fold_(fold) {}
+    explicit RailButton(const juce::String& text, bool fold = false, bool lamp = false)
+        : juce::Button(text), fold_(fold), lamp_(lamp) {
+        if (lamp_) setClickingTogglesState(true);
+    }
     void setOpen(bool open) { open_ = open, repaint(); }
     void paintButton(juce::Graphics&, bool highlighted, bool down) override;
 
 private:
-    bool fold_ = false, open_ = false;
+    bool fold_ = false, open_ = false, lamp_ = false;
 };
 
 // The fold-out program list: every factory program in numbered columns; a click loads it.
@@ -96,6 +100,9 @@ private:
     juce::TextButton romsButton_{"Choose ROMs..."};
     juce::TextButton modeButton_;
     RailButton firmwareButton_{"LOAD FIRMWARE"}, programsButton_{"PROGRAMS", true};
+    RailButton analogButton_{"ANALOG", false, true};   // the machine's "analog" parameter, if it has one
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> analogA_;
+    bool hasAnalog_ = false;
     juce::Label firmwareInfo_;
     ProgramGrid programs_;
     void setProgramsShown(bool);

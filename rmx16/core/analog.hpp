@@ -23,12 +23,18 @@
 // couplings are first-order high-passes. Together, in to out: flat within 0.5 dB to 15 kHz,
 // -0.9 dB at 17 kHz, -2.8 at 19, -7.9 at 20, -24 at 22.
 //
-// Not modelled: the hold's images above 20 kHz (the plugin's rate bridge band-limits there),
-// op-amp clipping and noise.
+// Also modelled (with the stages on): the output driver's clipping, a soft knee from 11 V to a
+// 13 V swing (plugin 1.0 = 10 V), anti-aliased to first order (ADAA); and the op-amps' noise,
+// white, about 5 uV rms at the input card and 10 uV at the output (datasheet-class estimates,
+// about -126 and -120 dBFS: under the converter's own floor). The input's clipping is not: the
+// converter's comparators clip at 10 V first.
+//
+// Not modelled: the hold's images above 20 kHz (the plugin's rate bridge band-limits there).
 #pragma once
 #include <cmath>
 #include <algorithm>
 #include <complex>
+#include <cstdint>
 #include <vector>
 
 namespace rmx16 {
@@ -58,19 +64,27 @@ public:
         for (auto& c : hist_) std::fill(c.begin(), c.end(), 0.0);
         for (auto& a : at_) a = 0;
         for (auto& h : hpz_) h = HpRun{};
+        for (auto& c : clip_x_) c = 0;
     }
 
     // host rate: x through the input card (before the converter). Off: the same delay alone.
     double input(double x, bool on) {
         if (!on) return delayed(0, x);
         for (int k = 0; k < 2; k++) x = run(hp_in_[k], hpz_[k], x);
-        return fir(in_fir_.data(), 0, x);
+        return fir(in_fir_.data(), 0, x + kInNoise * gauss(0));
     }
     // host rate: channel ch (0, 1) through the DAC's hold and the output card. Off: the delay.
     double output(int ch, double x, bool on) {
         if (!on) return delayed(1 + ch, x);
         x = fir(out_fir_.data(), 1 + ch, x);
-        return run(hp_out_, hpz_[2 + ch], x);
+        x = run(hp_out_, hpz_[2 + ch], x) + kOutNoise * gauss(1 + ch);
+        return clip(ch, x);
+    }
+    // the output driver's static curve (tests)
+    static double clip_curve(double x) {
+        const double u = std::fabs(x);
+        if (u <= kKnee) return x;
+        return std::copysign(kKnee + kW * std::tanh((u - kKnee) / kW), x);
     }
     long latency() const { return 2 * delay_; }   // host samples
 
@@ -110,6 +124,40 @@ private:
         double z = 0;
     };
     HpRun hpz_[4];   // the two input couplings, the output coupling per channel
+    static constexpr double kKnee = 1.1, kW = 0.2;              // 11 V knee, 13 V swing
+    static constexpr double kInNoise = 5e-7, kOutNoise = 1e-6;  // 5 uV, 10 uV rms (1.0 = 10 V)
+    double clip_x_[2] = {};
+    uint32_t rng_[3] = {0x9e3779b9u, 0x85ebca6bu, 0xc2b2ae35u};   // per line, so block sizes don't matter
+
+    // the clip's antiderivative
+    static double clip_F(double x) {
+        const double u = std::fabs(x);
+        if (u <= kKnee) return 0.5 * x * x;
+        const double t = (u - kKnee) / kW;
+        // ln cosh t, stable for large t
+        const double lc = t + std::log1p(std::exp(-2 * t)) - std::log(2.0);
+        return 0.5 * kKnee * kKnee + kKnee * (u - kKnee) + kW * kW * lc;
+    }
+    double clip(int ch, double x) {
+        double& x1 = clip_x_[ch];
+        const double d = x - x1;
+        double y;
+        if (std::fabs(x) <= kKnee && std::fabs(x1) <= kKnee) y = x;   // the linear region: exact
+        else if (std::fabs(d) < 1e-6) y = clip_curve(0.5 * (x + x1));
+        else y = (clip_F(x) - clip_F(x1)) / d;
+        x1 = x;
+        return y;
+    }
+    // unit-variance Gaussian, sum of four uniforms (xorshift32)
+    double gauss(int line) {
+        uint32_t& r = rng_[line];
+        double s = 0;
+        for (int i = 0; i < 4; i++) {
+            r ^= r << 13, r ^= r >> 17, r ^= r << 5;
+            s += double(r) * (1.0 / 4294967296.0) - 0.5;
+        }
+        return s * std::sqrt(3.0);
+    }
 
     double fir(const double* h, int line, double x) {
         double* d = hist_[line].data();

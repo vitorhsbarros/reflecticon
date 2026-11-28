@@ -182,6 +182,15 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc_(p) {
     status_.setFont(juce::FontOptions(12.0f));
     addAndMakeVisible(status_);
 
+    // ANALOG on the rail: the machine's analog stages on / off (the parameter "analog")
+    for (auto& prm : info.params)
+        if (prm.id == "analog") hasAnalog_ = true;
+    if (hasAnalog_) {
+        analogA_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc_.params, "analog", analogButton_);
+        analogButton_.setTooltip("The unit's analog stages (filters, hold, converters) on or off. Off: the digital path alone.");
+        addAndMakeVisible(analogButton_);
+    }
+
     if (!info.own_mix) {   // the Mix knob on the rail
         panelHasMix_ = true;
         railKnobLook_ = std::make_unique<RailKnobLook>();
@@ -323,6 +332,10 @@ void Editor::layoutNative() {
         mixValue_.setBounds(top.removeFromRight(86));
         mixKnob_.setBounds(top.removeFromRight(40).withSizeKeepingCentre(40, 40));
         mixLabel_.setBounds(top.removeFromRight(44));
+        top.removeFromRight(16);
+    }
+    if (hasAnalog_) {
+        analogButton_.setBounds(top.removeFromRight(124).reduced(0, 3));
         top.removeFromRight(16);
     }
     title_.setBounds(top.removeFromRight(200));
@@ -472,6 +485,20 @@ void RailButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     auto f = juce::Font(juce::FontOptions(16.0f, juce::Font::bold | juce::Font::italic));
     g.setFont(f);
     auto t = r.reduced(10.0f, 0.0f);
+    if (lamp_) {   // the lamp: lit red while on
+        const bool on = getToggleState();
+        auto a = t.removeFromLeft(14.0f).withSizeKeepingCentre(10.0f, 10.0f);
+        const juce::Colour lit(0xffe23a2a);
+        if (on) {
+            g.setColour(lit.withAlpha(0.35f));
+            g.fillEllipse(a.expanded(3.0f));
+        }
+        g.setColour(on ? lit : juce::Colour(0xff4a2420));
+        g.fillEllipse(a);
+        g.setColour(juce::Colours::black.withAlpha(0.6f));
+        g.drawEllipse(a, 1.0f);
+        g.setColour(juce::Colour(on ? 0xffdcdcd8 : 0xff8a8c90));
+    }
     if (fold_) {
         auto a = t.removeFromRight(14.0f).withSizeKeepingCentre(12.0f, 8.0f);
         juce::Path p;

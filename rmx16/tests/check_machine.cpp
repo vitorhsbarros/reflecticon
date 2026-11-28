@@ -248,6 +248,26 @@ int main(int argc, char** argv) {
         check(worst < 0.4, b);
     }
 
+    {
+        using A = rmx16::Analog;
+        const bool lin = A::clip_curve(1.0) == 1.0 && A::clip_curve(-0.5) == -0.5;
+        const double top = A::clip_curve(5.0);
+        check(lin && top > 1.29 && top <= 1.3 && A::clip_curve(-5.0) == -top,
+              "output driver: linear to 11 V, limits at 13 V (5x over gives " + std::to_string(top * 10) + " V)");
+        A an;
+        an.prepare(48000, 40000.0);
+        double e = 0;
+        const int n = 96000;
+        for (int i = 0; i < n; i++) {
+            const double y = an.output(0, an.input(0.0, true), true);
+            if (i >= 48000) e += y * y;
+        }
+        const double db = 10 * std::log10(e / (n - 48000));
+        char b[96];
+        std::snprintf(b, sizeof b, "noise floor with silence in: %.1f dBFS rms (expected about -119)", db);
+        check(db > -125 && db < -114, b);
+    }
+
     std::printf("6. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");
     {
         kit_test::Params p(t.info);
