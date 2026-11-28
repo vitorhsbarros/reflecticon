@@ -10,6 +10,7 @@
 #define KIT_COUNT_ALLOCATIONS
 #include "../plugin/rmx16_machine.hpp"
 #include "../core/rmx16_core.h"
+#include "../core/analog.hpp"
 #include "../../shared/tests/host_checks.hpp"
 #include <chrono>
 #include <cstdio>
@@ -152,7 +153,7 @@ int main(int argc, char** argv) {
         std::string got = host->readouts().panel;
         check(got == "5  0  1.0    -8   ROOM  A0", "PROGRAM 5 # on the keys: [" + got + "]");
         auto ps = host->panel();
-        check(ps.leds.size() == 11 && ps.leds[8] && ps.leds[10], "the program key's LED and power lit");
+        check(ps.leds.size() == 15 && ps.leds[8] && ps.leds[10], "the program key's LED and power lit");
         check(adopt(*host, p) && std::lround(p.v[0].load()) == 4 && std::lround(p.v[4].load()) == -8,
               "adopted as parameters: program ROOM A0, HF -8");
         host->sync();
@@ -209,7 +210,42 @@ int main(int argc, char** argv) {
         h2.panel_input(3, 1.0f);
         run_audio(h2, 5.0);   // the boot is 2.6 s of machine time; a slow machine needs the margin
         check(!h2.powered_off(), "power on: the bypass ends");
+        // the name comes up a moment after the digits; on a loaded machine give it up to 3 s more
+        for (int k = 0; k < 30 && h2.readouts().panel.find("ROOM") == std::string::npos; k++) run_audio(h2, 0.1);
         check(h2.panel().leds[10] && !h2.readouts().panel.empty(), "power on: boots again [" + h2.readouts().panel + "]");
+        // the o/flo meter: dark on silence; a -12 dBFS sine lights green and amber, not the reds;
+        // a full-scale one lights all four
+        auto meter = [&](float amp) {
+            std::vector<float> x(256), ol(256), orr(256);
+            for (int i = 0; i < 256; i++) x[size_t(i)] = amp * std::sin(float(i) * 0.2f);
+            const float* xi[2] = {x.data(), x.data()};
+            for (int k = 0; k < 40; k++) h2.process(xi, ol.data(), orr.data(), 256);
+            h2.refresh_panel();
+            auto l = h2.panel().leds;
+            return std::string() + (l[11] ? 'G' : '.') + (l[12] ? 'A' : '.') + (l[13] ? 'R' : '.') + (l[14] ? 'C' : '.');
+        };
+        std::string m0 = meter(0.0f);
+        run_audio(h2, 1.5);   // let any earlier peak fall
+        m0 = meter(0.0f);
+        std::string m1 = meter(0.25f);
+        std::string m2 = meter(1.2f);
+        check(m0 == "...." && m1 == "GA.." && m2 == "GARC", "o/flo meter: silence [" + m0 + "], -12 dBFS [" + m1 + "], over [" + m2 + "]");
+    }
+
+    std::printf("5b. the analog stages: the FIRs against the cards' exact responses\n");
+    for (double fs : {44100.0, 48000.0, 96000.0}) {
+        rmx16::Analog an;
+        an.prepare(fs, 40000.0);
+        double worst = 0, at = 0;
+        for (double f = 20; f <= 19000; f *= 1.05) {
+            const double e = std::abs(an.input_card(f) * an.output_card(f));
+            const double g = std::abs(an.fir_response(false, f) * an.fir_response(true, f));
+            const double d = std::fabs(20 * std::log10(g / e));
+            if (d > worst) worst = d, at = f;
+        }
+        char b[128];
+        std::snprintf(b, sizeof b, "at %.0f Hz: within %.2f dB of the analog response to 19 kHz (worst at %.0f Hz)", fs, worst, at);
+        check(worst < 0.4, b);
     }
 
     std::printf("6. cost: 20 s of audio at 48 kHz in 512-sample blocks\n");

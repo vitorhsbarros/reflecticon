@@ -9,7 +9,7 @@
 namespace rmx16plug {
 namespace {
 
-enum P { Program, Predelay, Decay, LF, HF, Swap, Converter, Input, Output, NumParams };
+enum P { Program, Predelay, Decay, LF, HF, Swap, Converter, Input, Output, Analog, NumParams };
 constexpr float kInMin = -30, kInMax = 12, kOutMin = -30, kOutMax = 6;   // dB, as the DMX 15-80's
 
 // v3.2's programs as its panel accepts them (RMX16 project notes 2026-11-11-2321 and
@@ -78,6 +78,8 @@ public:
         engine_.set_swap(swap_on_);
         conv_on_ = v.size() > Converter ? v[Converter] > 0.5f : true;
         engine_.set_converter(conv_on_);
+        v_analog_ = v.size() > Analog ? v[Analog] > 0.5f : true;
+        engine_.set_analog(v_analog_);
         in_db_ = v.size() > Input ? v[Input] : 0.0f;
         out_db_ = v.size() > Output ? v[Output] : 0.0f;
         engine_.set_gains(std::pow(10.0f, in_db_ / 20.0f), std::pow(10.0f, out_db_ / 20.0f));
@@ -148,6 +150,7 @@ public:
         };
         o.param[Input] = db(in_db_);
         o.param[Output] = db(out_db_);
+        o.param[Analog] = v_analog_ ? "on" : "off";
         o.param[Converter] = conv_on_ ? "12-bit gain ranging" : "plain 16-bit";
         // the panel left to right: program, predelay, decay, LF, HF, then the name
         o.panel = prog + "  " + field(2, 4) + "  " + dec + "  " + sign(p.lf_sign) + lf + "  " + sign(p.hf_sign) + hf +
@@ -173,9 +176,16 @@ public:
         // the TIL327 sign digits from E23: g = minus bar, b = vertical bar
         s.digits[7] = uint8_t((p.signs & 0x40 ? 0x40 : 0) | (p.signs & 0x20 ? 0x02 : 0));
         s.digits[9] = uint8_t((p.signs & 0x08 ? 0x40 : 0) | (p.signs & 0x04 ? 0x02 : 0));
-        s.leds.assign(11, 0);
+        s.leds.assign(15, 0);
         for (int i = 0; i < 10; i++) s.leds[size_t(i)] = (p.leds >> i & 1) ? 255 : 0;
         s.leds[10] = p.powered ? 255 : 0;
+        // the o/flo meter (11 green .. 14 top red), taken as the converter's own range comparators
+        // (8/4/2 Vt, Vt = 0.484 V, of +-10 V) and its full scale: a guess at the unit's wiring
+        const float pk = p.in_peak;
+        s.leds[11] = pk > 0.0968f ? 255 : 0;   // -20.3 dBFS: the converter leaves its finest range
+        s.leds[12] = pk > 0.1935f ? 255 : 0;   // -14.3 dBFS
+        s.leds[13] = pk > 0.3871f ? 255 : 0;   // -8.2 dBFS: the coarsest range (12 bits)
+        s.leds[14] = pk >= 0.999f ? 255 : 0;   // full scale: clipping
         s.alpha.assign(p.name, 8);
         if (p.driver_key) s.held.push_back(p.driver_key);
         if (p.adopt_serial) {
@@ -223,6 +233,7 @@ private:
     std::atomic<int> owner_{0};   // 0 free, 1 control (typing before audio), 2 audio
     std::atomic<bool> audio_started_{false};
     bool swap_on_ = false;   // control thread
+    bool v_analog_ = true;   // control thread
     bool conv_on_ = true;
     float in_db_ = 0, out_db_ = 0;
 };
@@ -258,12 +269,13 @@ kit::Info make_info() {
         {"converter", "Converter", K::Bool, 0, 1, 1, {}, ""},
         {"input", "Input", K::Float, kInMin, kInMax, 0, {}, "dB"},
         {"output", "Output", K::Float, kOutMin, kOutMax, 0, {}, "dB"},
+        {"analog", "Analog stages", K::Bool, 0, 1, 1, {}, ""},
     };
     kit::tempo_sync(i.params, {"predelay"});
     kit::group(i.params, "Reverb", {{"program", "Program"}, {"predelay", "Predelay"}, {"decay", "Decay"},
                                     {"lf", "Decay LF"}, {"hf", "Decay HF"}});
     kit::group(i.params, "In / Out", {{"input", "Input"}, {"output", "Output"}, {"converter", "Converter"},
-                                      {"swap", "Swap outputs"}});
+                                      {"analog", "Analog stages"}, {"swap", "Swap outputs"}});
     i.groups = {"Reverb", "In / Out"};
     i.mix_group = "In / Out";
     kit::describe(i.params, {
@@ -283,6 +295,9 @@ kit::Info make_info() {
          "The front panel's INPUT level, before the converter: turn it up to drive the converter into its coarser ranges, and past 0 dBFS into clipping."},
         {"output",
          "The front panel's OUTPUT level, after the converters."},
+        {"analog",
+         "The input card's filters before the converter and the DAC's hold and output filters after it, "
+         "from the DMX family's cards the unit is built from (on by default). Off: the digital path alone."},
         {"converter",
          "The unit's input converter: a 12-bit converter whose gain switches in 6 dB steps with the level, so loud passages are coarser (12 bits) than quiet ones (15). Off: a clean 16-bit input."},
     });

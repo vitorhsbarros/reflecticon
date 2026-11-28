@@ -11,7 +11,7 @@
 // (keys A/B), the SAVE/RECALL stores, the pots (POT key). The hardware panel (rmx16_panel.hpp)
 // reaches all of those: raw keys, the three pots the firmware reads, the power switch; the battery
 // RAM (stores) is the machine state saved with the session. The analog input/output level stage
-// and the o/flo LEDs are not modelled.
+// and the o/flo LEDs show the converter input level (the plugin's own).
 #pragma once
 #include "../../shared/core/machine.hpp"
 

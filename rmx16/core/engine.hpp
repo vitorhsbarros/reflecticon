@@ -43,9 +43,13 @@
 // 16-bit linear bus: (m - 2048) * 2^(4 - r), so +-10 V = +-32768 in every range and only the step
 // changes: 16 units (12 bits) above -8.2 dBFS, 8 / 4 below -14.3 / -20.3 dBFS, 2 (15 bits) below
 // that. The plugin's +-1.0 is taken as +-10 V, the converter's full scale (an assumption). Not
-// modelled: the input board's filters and the sampler's settling, droop and comparator offsets.
+// modelled: the sampler's settling, droop and comparator offsets.
+//
+// The analog stages (set_analog(), on by default): the input card's filters before the converter
+// and the DAC's hold and output filters after it (analog.hpp). Off: the ~5 Hz DC blocker alone.
 #pragma once
 #include "rmx16_core.h"
+#include "analog.hpp"
 #include "../../shared/core/mailbox.hpp"
 #include "../../shared/core/panel.hpp"
 #include "../../shared/core/rate_bridge.hpp"
@@ -54,6 +58,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace rmx16 {
 
@@ -82,6 +87,7 @@ struct Panel {
     uint8_t signs = 0;             // E23 sign bits (0x40/0x20 E11 minus/vertical, 0x08/0x04 E13)
     int driver_key = 0;            // the key the driver holds now, 0 = none
     bool powered = true;           // the power switch
+    float in_peak = 0;             // the converter's input, |x| (1.0 = +-10 V, full scale), falling ~300 ms
     Target adopt;                  // the display's settings after the panel was used directly
     uint32_t adopt_serial = 0;     // counts new adopt values
 };
@@ -137,10 +143,14 @@ public:
     void set_power(bool on) { power_.store(on, std::memory_order_relaxed); }
 
     void prepare(int host_rate, int max_block) {
-        // no converter filter modelled: band-limit at the narrower Nyquist
+        // band-limit at the narrower Nyquist; the analog stages run around the bridge
         bridge_.setup(host_rate, max_block, kRate, 1, 0.0, 1);
+        analog_.prepare(double(host_rate), double(kRate));
+        in_buf_.assign(size_t(std::max(1, max_block)), 0.0f);
     }
-    long latency() const { return bridge_.latency(); }
+    // the analog stages' FIR delay counts whether they are on or not (a plain delay when off)
+    long latency() const { return bridge_.latency() + analog_.latency(); }
+    void set_analog(bool on) { analog_on_.store(on, std::memory_order_relaxed); }
 
     void set_target(const Target& t) { mailbox_.post(t); }
     void set_swap(bool on) { swap_.store(on, std::memory_order_relaxed); }
@@ -211,25 +221,39 @@ public:
             publish();
             return;
         }
-        const float* ins[1] = {in};
-        bridge_.process(ins, out_l, out_r, n, [this](const float* const* x, float* l, float* r, int count) {
+        const bool an = analog_on_.load(std::memory_order_relaxed);
+        if (an != analog_was_) analog_.reset(), analog_was_ = an;
+        if (n > int(in_buf_.size())) n = int(in_buf_.size());   // the kit never exceeds the prepared block
+        for (int i = 0; i < n; i++) in_buf_[size_t(i)] = float(analog_.input(double(in[i]), an));   // the input card
+        const float* ins[1] = {in_buf_.data()};
+        bridge_.process(ins, out_l, out_r, n, [this, an](const float* const* x, float* l, float* r, int count) {
             const bool sw = swap_.load(std::memory_order_relaxed);
             const bool conv = converter_.load(std::memory_order_relaxed);
             const double gi = in_gain_.load(std::memory_order_relaxed);
             const float go = out_gain_.load(std::memory_order_relaxed);
+            float mx = 0.0f;
             for (int i = 0; i < count; i++) {
                 const double xi = double(x[0][i]) * gi;
+                mx = std::max(mx, float(std::fabs(xi)));
                 double v = xi * 32767.0;
                 int16_t s = conv ? adc_bus(xi) : int16_t(v >= 32767.0 ? 32767 : v <= -32768.0 ? -32768 : std::lrint(v));
                 if (!step(s)) {
                     l[i] = r[i] = 0.0f;
                     continue;
                 }
-                float a = go * float(dc_[0]) / 32768.0f, b = go * float(dc_[1]) / 32768.0f;
+                // the DACs (the output card's coupling blocks DC), or the DC blocker without it
+                const double* d = an ? dac_ : dc_;
+                float a = go * float(d[0]) / 32768.0f, b = go * float(d[1]) / 32768.0f;
                 l[i] = sw ? b : a;
                 r[i] = sw ? a : b;
             }
+            // the o/flo meter's level: the peak at the converter, falling ~300 ms
+            in_peak_ = std::max(in_peak_ * std::exp(-float(count) / (0.3f * float(kRate))), mx);
         });
+        for (int i = 0; i < n; i++) {   // the DACs' hold and the output card, at the host rate
+            out_l[i] = float(analog_.output(0, double(out_l[i]), an));
+            out_r[i] = float(analog_.output(1, double(out_r[i]), an));
+        }
         publish();
     }
 
@@ -246,6 +270,7 @@ private:
         }
         t_++;
         int16_t d[2] = {a, b};
+        dac_[0] = d[0], dac_[1] = d[1];
         for (int c = 0; c < 2; c++) {   // DC blocker: y = x - x1 + a y1
             double y = d[c] - hp_x_[c] + kHp * hp_y_[c];
             hp_x_[c] = d[c];
@@ -509,6 +534,7 @@ private:
         for (int k = 0; k < RMXC_NDIG; k++) p.seg[k] = powered_ && fresh(k) ? raw_.seg[k] : 0;
         p.signs = powered_ ? raw_.signs : 0;
         p.powered = powered_;
+        p.in_peak = powered_ ? in_peak_ : 0.0f;
         if (!powered_) std::memset(p.name, ' ', 8), p.leds = 0;
         p.driver_key = nkeys_ && phase_ == 1 ? keys_[key_i_].code : 0;
         p.adopt = adopt_;
@@ -528,7 +554,11 @@ private:
     rmxc_t* m_ = nullptr;
     uint64_t t_ = 0;
     bool stopped_ = false;
-    double hp_x_[2] = {}, hp_y_[2] = {}, dc_[2] = {};
+    double hp_x_[2] = {}, hp_y_[2] = {}, dc_[2] = {}, dac_[2] = {};
+    Analog analog_;
+    std::vector<float> in_buf_;
+    std::atomic<bool> analog_on_{true};
+    bool analog_was_ = true;
     rmxc_panel_t raw_{};
     uint32_t lit_[RMXC_NDIG] = {};
     uint64_t lit_at_[RMXC_NDIG] = {};
@@ -547,6 +577,7 @@ private:
     kit::PanelKeyQueue<64> keyq_;
     std::atomic<bool> power_{true};
     bool powered_ = true;
+    float in_peak_ = 0.0f;   // audio thread
     std::atomic<int> pots_[3] = {-1, -1, -1};   // -1 = never set (the core keeps its power-up value)
     int pot_set_[3] = {-1, -1, -1};
     bool reread_ = false, adopt_due_ = false, adopted_ = false;

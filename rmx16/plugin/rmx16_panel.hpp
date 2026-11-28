@@ -8,8 +8,8 @@
 //   keys     rmxc_key codes: 1-10 = S1-S10 (pot, program, predelay, decay time, low, high, save,
 //            recall, nudge down, nudge up); 100 + 10*col + row = keypad
 //   LEDs     0-9 = the firmware's LED1-LED10 (LED10..LED3 = S1..S8's key LEDs, LED2 nudge down,
-//            LED1 nudge up); 10 = power. The four o/flo LEDs are analog (input level) and not
-//            modelled: drawn dark.
+//            LED1 nudge up); 10 = power; 11-14 = the o/flo meter, bottom (green) to top (red), from
+//            the converter's input level (the plugin's own: the unit's meter is analog)
 //   digits   0-12 = E39 E5 ... E15 E40 (7 and 9 are the TIL327 sign digits, from E23)
 //   alpha    0-7 = the two DL1414s
 //   inputs   0 DELAY pot ("pot", 0-255, read by the firmware), 3 power (0/1); the INPUT and
@@ -31,7 +31,7 @@ inline kit::PanelLayout rmx16_layout() {
     L.face = 0xff161616;
     L.ink = 0xffd6d6cf;
     L.legend_weight = 700;   // the panel's lettering is a heavy geometric sans
-    L.leds = 11;
+    L.leds = 15;
     L.digits = 13;
     L.alpha = 8;
     auto add = [&](E e) { L.elements.push_back(std::move(e)); };
@@ -95,10 +95,10 @@ inline kit::PanelLayout rmx16_layout() {
     text(85.6f, 44.3f, "out", 3.25f);
     ppot(47.5f, 62.4f, 19.5f, "input");
     ppot(85.6f, 62.4f, 19.5f, "output");
-    led(66.4f, 51.6f, -1, 0xffff3020, 3.8f);
-    led(66.4f, 57.9f, -1, 0xffff3020, 3.8f);
-    led(66.4f, 65.2f, -1, 0xffffa020, 3.8f);
-    led(66.4f, 71.8f, -1, 0xff30d040, 3.8f);
+    led(66.4f, 51.6f, 14, 0xffff3020, 3.8f);   // full scale (clipping)
+    led(66.4f, 57.9f, 13, 0xffff3020, 3.8f);   // -8 dBFS
+    led(66.4f, 65.2f, 12, 0xffffa020, 3.8f);   // -14 dBFS
+    led(66.4f, 71.8f, 11, 0xff30d040, 3.8f);   // -20 dBFS
 
     // pot
     frame(102.4f, 2.6f, 132.6f, 78.8f);
@@ -201,7 +201,7 @@ inline kit::PanelLayout rmx16_layout() {
     L.power_input = InPower;   // off bypasses the plugin
     L.notes = "Keys go straight to the firmware's keyboard scan (shift-click latches a key down for chords; "
               "computer keys: digits, . or * for *, Return or # for #, arrows nudge). The in/out pots are the "
-              "plugin's Input and Output; the o/flo LEDs are not modelled (drawn dark). Power off bypasses the plugin (the dry signal passes); "
+              "plugin's Input and Output; the o/flo LEDs show the converter's input level (green -20, amber -14, red -8 dBFS, top red clipping). Power off bypasses the plugin (the dry signal passes); "
               "on boots the firmware again.";
     return L;
 }
