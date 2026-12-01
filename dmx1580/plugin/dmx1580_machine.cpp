@@ -307,6 +307,7 @@ kit::Info make_info() {
         {"smooth", "Smooth pitch (later units)", K::Bool, 0, 1, 0, {}, ""},
     };
     kit::tempo_sync(i.params, {"delayA", "delayB", "vcoSpeed"});
+    i.rail_sync = {{"delayA", "A"}, {"delayB", "B"}};   // the delay times' Sync menus, on the rail over the panel
     kit::group(i.params, "Channel A", {{"delayA", "Delay"}, {"pitchA", "Pitch"}, {"inA", "Input"},
                                        {"fbGainA", "F/B Gain"}, {"fbFilterA", "F/B Filter"}, {"phaseA", "Phase out"}});
     kit::group(i.params, "Channel B", {{"delayB", "Delay"}, {"pitchB", "Pitch"}, {"inB", "Input"},

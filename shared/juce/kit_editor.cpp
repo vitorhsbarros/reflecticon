@@ -191,6 +191,35 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc_(p) {
         addAndMakeVisible(analogButton_);
     }
 
+    // SYNC on the rail: the hardware panel has no place for the Sync menus, so the times the
+    // machine names (Info::rail_sync) get theirs here; the easy controls keep theirs on the rows
+    if (proc_.hasPanel())
+        for (auto& [id, label] : info.rail_sync)
+            for (auto& prm : info.params) {
+                if (prm.id != id || !prm.tempo_sync) continue;
+                auto rs = std::make_unique<RailSync>();
+                rs->menu.addItemList(Processor::syncChoices(), 1);
+                rs->attach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc_.params, Processor::syncId(prm), rs->menu);
+                rs->menu.setTooltip(juce::String::fromUTF8(prm.name.c_str()) +
+                                    " follows the host tempo: this note value (T triplet, D dotted). Off: the panel sets it.");
+                rs->label.setText(juce::String::fromUTF8(label.c_str()), juce::dontSendNotification);
+                rs->label.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+                rs->label.setColour(juce::Label::textColourId, juce::Colour(0xffdcdcd8));
+                rs->label.setJustificationType(juce::Justification::centredRight);
+                rs->label.setTooltip(rs->menu.getTooltip());
+                addChildComponent(rs->label);
+                addChildComponent(rs->menu);
+                railSync_.push_back(std::move(rs));
+            }
+    if (!railSync_.empty()) {
+        railSyncLabel_.setText("SYNC", juce::dontSendNotification);
+        railSyncLabel_.setFont(juce::FontOptions(16.0f, juce::Font::bold | juce::Font::italic));
+        railSyncLabel_.setColour(juce::Label::textColourId, juce::Colour(0xffdcdcd8));
+        railSyncLabel_.setJustificationType(juce::Justification::centredLeft);
+        railSyncLabel_.setTooltip("Delay times that follow the host tempo (T triplet, D dotted). Off: the panel sets them.");
+        addChildComponent(railSyncLabel_);
+    }
+
     if (!info.own_mix) {   // the Mix knob on the rail
         panelHasMix_ = true;
         railKnobLook_ = std::make_unique<RailKnobLook>();
@@ -239,6 +268,11 @@ void Editor::setMode(bool hardware) {
         r->readout.setVisible(show);
         r->control()->setVisible(show);
         if (r->sync) r->sync->setVisible(!hardware);
+    }
+    railSyncLabel_.setVisible(hardware && !railSync_.empty());
+    for (auto& rs : railSync_) {
+        rs->label.setVisible(hardware);
+        rs->menu.setVisible(hardware);
     }
     layoutSize();
 }
@@ -338,7 +372,19 @@ void Editor::layoutNative() {
         analogButton_.setBounds(top.removeFromRight(124).reduced(0, 3));
         top.removeFromRight(16);
     }
-    title_.setBounds(top.removeFromRight(200));
+    if (!railSync_.empty() && proc_.hardwareMode()) {   // SYNC  A [1/4]  B [1/8D], in place of the title
+        for (auto it = railSync_.rbegin(); it != railSync_.rend(); ++it) {
+            (*it)->menu.setBounds(top.removeFromRight(84).reduced(0, 6));
+            top.removeFromRight(4);
+            (*it)->label.setBounds(top.removeFromRight(22));
+            top.removeFromRight(6);
+        }
+        railSyncLabel_.setBounds(top.removeFromRight(56));
+        top.removeFromRight(10);
+        title_.setBounds({});
+    } else {
+        title_.setBounds(top.removeFromRight(200));
+    }
     firmwareInfo_.setBounds(top);
     presets_.setVisible(false);     // the program list and LOAD FIRMWARE take its place
     romsButton_.setVisible(false);

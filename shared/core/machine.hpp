@@ -136,6 +136,9 @@ struct Info {
     std::vector<std::string> groups;   // the editor's boxes in order (Param::group), two to a row
     std::string mix_group;             // the box for the kit's Mix control, if any
     bool own_mix = false;   // the unit mixes direct and effect itself (its own knobs): no kit Mix, one wet/dry
+    // tempo-synced times whose Sync menus also sit on the editor's rail in hardware mode (the panel
+    // has no place for them): {param id, rail label}
+    std::vector<std::pair<std::string, std::string>> rail_sync;
 };
 
 struct MachineType {

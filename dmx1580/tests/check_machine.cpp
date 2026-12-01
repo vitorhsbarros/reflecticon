@@ -117,10 +117,13 @@ int main(int argc, char** argv) {
 
     std::printf("3. the delay heard\n");
     {
-        for (float ms : {250.0f, 1000.0f}) {
+        // the last pair as a host at 120 / 140 BPM sets them through the Sync menus (the kit rounds
+        // the note to whole ms): A 1/8T at 140 = 142.9 -> 143 ms, B 1/4D at 120 = 750 ms
+        struct AB { float a, b; } pairs[] = {{250.0f, 125.0f}, {1000.0f, 500.0f}, {143.0f, 750.0f}};
+        for (auto [ms, msb] : pairs) {
             kit_test::Params p(t.info);
             p.v[DelayA].store(ms);
-            p.v[DelayB].store(ms / 2);
+            p.v[DelayB].store(msb);
             auto host = std::make_unique<kit::Host>(t, p.ptrs());
             std::string err;
             host->prepare(48000, 256);
@@ -141,8 +144,8 @@ int main(int argc, char** argv) {
                 return (double(b) - 4800 - lat) / 48.0;
             };
             double la = peak(ol), lb = peak(orr);
-            check(std::fabs(la - ms) < 1.0 && std::fabs(lb - ms / 2) < 1.0,
-                  "A " + std::to_string(int(ms)) + " ms, B " + std::to_string(int(ms / 2)) + " ms: heard after " +
+            check(std::fabs(la - ms) < 1.0 && std::fabs(lb - msb) < 1.0,
+                  "A " + std::to_string(int(ms)) + " ms, B " + std::to_string(int(msb)) + " ms: heard after " +
                       std::to_string(la) + " / " + std::to_string(lb) + " ms (latency " + std::to_string(lat) + " samples)");
         }
     }

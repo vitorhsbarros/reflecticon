@@ -103,6 +103,14 @@ private:
     RailButton analogButton_{"ANALOG", false, true};   // the machine's "analog" parameter, if it has one
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> analogA_;
     bool hasAnalog_ = false;
+    // SYNC on the rail, in hardware mode (Info::rail_sync): a menu per synced time
+    struct RailSync {
+        juce::Label label;
+        juce::ComboBox menu;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attach;
+    };
+    juce::Label railSyncLabel_;
+    std::vector<std::unique_ptr<RailSync>> railSync_;
     juce::Label firmwareInfo_;
     ProgramGrid programs_;
     void setProgramsShown(bool);
